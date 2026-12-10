@@ -36,9 +36,9 @@ global under nvm; `fleet update-agents` updates it weekly), Node under nvm
 is logged in to github.com (the fleet's own PRs); `glab` is not. No Gemini
 CLI, no OpenCode, no local models — the RAM rules them out.
 
-**Remotes and keys:** this repo pushes to `github.com/ilge-ustun/squadra-fleet`
+**Remotes and keys:** this repo pushes to `github.com/ilge-ustun/coding-fleet`
 through a write-enabled deploy key bound to the host alias
-`github.com-squadra-fleet`. Each target keeps its own deploy key. Deploy keys
+`github.com-coding-fleet`. Each target keeps its own deploy key. Deploy keys
 push; they cannot open a request — that is what the `gh`/`glab` logins are
 for.
 
@@ -399,6 +399,9 @@ deploys — belongs to that target, not here.
   ranges (203.0.113.0/24, 2001:db8::/32). Case 189 is red on a file that
   names the machine's public address, or a host built from an IP. The test
   URL was stopped the same day, because it has no password.
+- **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
+  numbers #1 to #62 in commit messages and these documents are the first
+  repo's, `squadra-fleet`.
 - **Commits and PRs name the human only.** No `Co-Authored-By`,
   `Claude-Session`, "Generated with" or model trailer, from the builder, a
   coordinator or an interactive session (the human's decision, 26 Sep). The
