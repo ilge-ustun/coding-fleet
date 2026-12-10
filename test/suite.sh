@@ -3598,7 +3598,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_183_status_asks_git_per_repo
        case_184_dashboard_machine
        case_185_dashboard_feed
-       case_186_mcp_server case_187_no_mcp_servers case_188_readme_index)
+       case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
+       case_189_no_address)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -5865,6 +5866,45 @@ case_188_readme_index() {
   CASE="188b every part and chapter folds, and every link opens what it names"
   assert_eq "$(readme_unfolded "$readme")" "" "every part and chapter in its own <details>, nested, each chapter's anchor first"
   assert_eq "$(readme_stray_links "$readme")" "" "every in-page link names a part, a chapter's anchor, or a section of its own chapter"
+}
+
+# 10 Dec 2026. The repo is public, so no file names the machine it runs on:
+# not one of its public addresses (hostname -I, less the private, loopback
+# and link-local ones; IPv4 dotted and dashed, as sslip.io writes it), and no
+# host built from an IP (a-b-c-d.sslip.io, a.b.c.d.nip.io) outside the
+# documentation ranges of RFC 5737. The docs write <ip>. Files git ignores
+# (.env.fleet names the test URL) are not read; files not yet added are.
+# Red while docs/operations.md names the test URL's host.
+public_addresses() {                  # public_addresses → each public address of this machine, an IPv4 one also dashed
+  local a
+  for a in $(hostname -I 2>/dev/null); do
+    case "$a" in
+      10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|fe80:*|f[cd]*:*|::1) ;;
+      *:*) echo "$a" ;;
+      *) echo "$a"; echo "${a//./-}" ;;
+    esac
+  done
+}
+named_addresses() {                   # named_addresses <dir> → file:line:… for each address or IP-built host a file there names
+  local a
+  git -C "$1" grep --untracked -noE '[0-9]{1,3}([.-][0-9]{1,3}){3}\.(sslip|nip)\.io' \
+    | grep -vE ':(192[.-]0[.-]2|198[.-]51[.-]100|203[.-]0[.-]113)[.-][0-9]{1,3}\.(sslip|nip)\.io$'
+  for a in $(public_addresses); do git -C "$1" grep --untracked -nF -e "$a"; done
+  return 0
+}
+
+case_189_no_address() {
+  CASE="189 no file names the machine's public address, or a host built from an IP"
+  assert_eq "$(git -C "$FLEET_HOME" rev-parse --is-inside-work-tree 2>&1)" true "the fleet under test is a git tree"
+  assert_eq "$(named_addresses "$FLEET_HOME")" "" "the docs write <ip>"
+
+  CASE="189b the check reads files not yet added, and skips ignored files and the documentation ranges"
+  local d="$TMP/c189" h="198-18-0"     # a host this file does not name itself
+  git init -q "$d"
+  printf '.env.fleet\n' > "$d/.gitignore"
+  printf 'TEST_DEPLOY_URL=https://%s-9.sslip.io\n' "$h" > "$d/.env.fleet"
+  printf 'served at https://%s-7.sslip.io\nfor example https://203-0-113-7.sslip.io\n' "$h" > "$d/notes.md"
+  assert_eq "$(named_addresses "$d")" "notes.md:1:$h-7.sslip.io" "only the real host, in a file git would add"
 }
 
 for c in "${CASES[@]}"; do
