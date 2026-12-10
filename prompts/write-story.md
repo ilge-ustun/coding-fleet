@@ -93,8 +93,10 @@ Known weakness as not observed.
   invent an answer. Write the story up to that point and state the open
   question under Evidence, so the human answers it before the story is
   promoted.
-- Keep it narrow. A story with five criteria spanning a whole file took eight
-  rounds; one with two bounded criteria passed first time.
+- Keep it narrow: six acceptance criteria at most, and the lint refuses a
+  seventh. With opus, a story of seven or more took 5.8 rounds to land, one
+  of three or four 1.1. If the request needs more, write the part that
+  stands on its own, and name the rest under Out of scope as the next story.
 
 Write the file. Do not implement anything, do not touch any other file, and
 do not commit.

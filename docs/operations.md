@@ -404,6 +404,17 @@ deploys — belongs to that target, not here.
   ranges (203.0.113.0/24, 2001:db8::/32). Case 189 is red on a file that
   names the machine's public address, or a host built from an IP. The test
   URL was stopped the same day, because it has no password.
+- **A story has six acceptance criteria at most** (11 Dec 2026, for
+  tokens). The builder's cost of each landed story, by its ACs (219
+  stories, 20 Sep – 10 Dec): with opus, 1.1 rounds and $3.6 at three or
+  four, 1.5 and $4.89 at five, 2.0 and $6.41 at six, 5.8 and $14.63 at seven
+  or more. Those 14 stories (nine of them gas-whatsapp-flow's) were about a
+  third of the builders' spend; one took 14 rounds. Sonnet's stories stayed
+  under $2 at any size. The writer's prompt asked for narrow stories, and 22
+  drafts had seven or more. So `fleet lint-story` refuses a seventh (case
+  191), and the writer is told to split. The lint is the writer's and the
+  coordinator's check, not the queue's: a human may still promote a wider
+  story.
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.
