@@ -76,11 +76,13 @@ checkout, which is usually `develop`):
    coordinator's choice under the human's delegation (`fleet-coordinate`);
    put it to the human only when you have none. Either way add the AC by
    hand — that has been the right move before.
-9. **model:** in the frontmatter names the builder's model, as an alias
-   only (`fleet lint-story` refuses anything else), so a new release is
-   picked up with no edit: omit it for the default (`sonnet`) on a bounded
-   story; `opus` for design-heavy or diagnose-first stories (service-worker
-   rewrites, state machines, an unknown cause). `fable` only after a trial
+9. **model:** in the frontmatter names the builder's model from round 2,
+   as an alias only (`fleet lint-story` refuses anything else), so a new
+   release is picked up with no edit. Round 1 is always the default's
+   (`sonnet`, case 192): an opus round cost seven sonnet rounds and passed
+   round 1 no more often. Omit it on a bounded story; `opus` for
+   design-heavy or diagnose-first stories (service-worker rewrites, state
+   machines, an unknown cause), to take over if round 1 fails. `fable` only after a trial
    is recorded in `docs/COORDINATORS.md` (Trials). `haiku` is retired: in
    both of its trials the cheap tier cost a round instead of saving one.
 

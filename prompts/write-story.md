@@ -30,11 +30,11 @@ Follow `.stories/TEMPLATE.md` exactly — read it. Sections: Symptom, Evidence,
 Acceptance criteria, Known weakness of the instrument, Human verification,
 Out of scope. Frontmatter: `status: draft` (always — a human promotes it to
 `ready`), `round: 0`, `base: {{STORY_BASE}}`, and `scope_deny:`.
-`model:` picks the builder, by an alias only — never a pinned id: omit it
-for the default (`sonnet`) on an ordinary bounded story; `opus` for
-design-heavy or diagnose-first work (a state machine, a service worker,
-several interacting files, a cause not yet known). Do not use `haiku` —
-it is retired, and the lint refuses it.
+`model:` picks the builder from round 2, by an alias only — never a pinned
+id; round 1 is always the default (`sonnet`). Omit it on an ordinary bounded
+story; `opus` for design-heavy or diagnose-first work (a state machine, a
+service worker, several interacting files, a cause not yet known). Do not
+use `haiku` — it is retired, and the lint refuses it.
 
 ## The five things that have actually cost this fleet rounds
 

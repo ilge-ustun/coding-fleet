@@ -1546,13 +1546,16 @@ case_75_merge_epic_refuses_non_epic() {
 # is the smallest thing that changes that — the frontmatter reader and the
 # BUILDER_MODEL seam both already exist.
 #
+# 11 Dec 2026: the story's model builds from round 2; round 1 is the
+# default's (case 192).
+#
 # Red when the frontmatter is not consulted: the default model is used for a
 # story that asked for another.
 case_76_story_model() {
   CASE="76 a story may name the model that builds it"; fixture c76
   sed -i '2a model: fleet-test-model' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
-  assert_grep '^fleet-test-model$' "$TRACE/claude-args-1" "the builder ran on the story's model"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  assert_grep '^fleet-test-model$' "$TRACE/claude-args-2" "round 2's builder ran on the story's model"
   assert_grep 'model: fleet-test-model' "$LOG" "and the run says so"
   # `model:` in the Machine block is the reviewer's VERDICT; the builder's
   # model is `builder:`. Two lines called model: in the one place a human
@@ -2964,19 +2967,20 @@ case_113_launch_through_the_loader() {
 
 # 24 Sep. Haiku is cheap enough to try on a small, fully specified story, and
 # the price of trying must be one round at most: a Haiku round that fails is
-# followed by the default builder model, not by Haiku again.
+# followed by the default builder model, not by Haiku again. 11 Dec: haiku
+# is retired (case 116) and round 1 is the default's (case 192), so a haiku
+# story that reaches the launcher is built by the default in every round.
 #
 # Red when the launcher uses the story's model for every round.
 case_114_haiku_builds_one_round() {
-  CASE="114 a haiku story's round 2 is built by the default model"; fixture c114
+  CASE="114 a haiku story is built by the default model"; fixture c114
   sed -i '2a model: haiku' "$REPO/.stories/$STORY.md"
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
   assert_eq "$(calls claude)" 2 "two builder rounds"
-  assert_grep '^haiku$' "$TRACE/claude-args-1" "round 1 on haiku, as the story asks"
+  assert_grep '^sonnet$' "$TRACE/claude-args-1" "round 1 on the default"
   assert_grep '^sonnet$' "$TRACE/claude-args-2" "round 2 on the default"
-  assert_grep 'haiku builds one round' "$LOG" "and the run says why"
-  assert_eq "$(grep -c '^builder:  haiku$' "$REPO/.review/$STORY.md")" 1 "the block records haiku for round 1 only"
-  assert_eq "$(grep -c '^builder:  sonnet$' "$REPO/.review/$STORY.md")" 1 "and sonnet for round 2"
+  assert_not_grep '^haiku$' "$TRACE/claude-args-1" "never on haiku"
+  assert_eq "$(grep -c '^builder:  sonnet$' "$REPO/.review/$STORY.md")" 2 "the block records sonnet for both rounds"
 
   CASE="114b a story on another model keeps it every round"; fixture c114b
   sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
@@ -3599,7 +3603,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_184_dashboard_machine
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
-       case_189_no_address case_190_builder_tools case_191_lint_story_size)
+       case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -5962,6 +5966,30 @@ case_191_lint_story_size() {
   lint_acs 7; assert_eq "$rc" 1 "a seventh is an error"
   assert_contains "$out" "7 acceptance criteria" "it counts them"
   assert_contains "$out" "split the story" "and says what to do"
+}
+
+# 11 Dec 2026. A round of opus cost $2.91 at list price, of sonnet $0.41;
+# round 1 passed 67% of the time on opus, 69% on sonnet (builder.json, 20 Sep
+# – 10 Dec). Opus is 1.7 times sonnet's price a token, and its round 1 took
+# 50 turns at any number of ACs, sonnet's 4 to 16. So round 1 is built by the
+# default model, and a story's model: builds from round 2, when the review
+# has said what is wrong: opus where sonnet failed, not where a writer
+# guessed it would.
+# Red while the story's model builds round 1.
+case_192_story_model_from_round_2() {
+  CASE="192 an opus story's round 1 is the default's, round 2 opus's"; fixture c192
+  sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  assert_eq "$(calls claude)" 2 "two builder rounds"
+  assert_eq "$(arg_after --model "$TRACE/claude-args-1")" sonnet "round 1 on the default"
+  assert_eq "$(arg_after --model "$TRACE/claude-args-2")" opus "round 2 on the story's model"
+  assert_grep "model: sonnet for round 1 — the story's opus builds from round 2" "$LOG" "the run says why"
+  assert_eq "$(grep -c '^builder:  sonnet$' "$REPO/.review/$STORY.md")" 1 "the block records sonnet for round 1"
+  assert_eq "$(grep -c '^builder:  opus$' "$REPO/.review/$STORY.md")" 1 "and opus for round 2"
+
+  CASE="192b the default is still the knob's"; fixture c192b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 BUILDER_MODEL=opus
+  assert_eq "$(arg_after --model "$TRACE/claude-args-1")" opus "BUILDER_MODEL=opus builds round 1"
 }
 
 for c in "${CASES[@]}"; do

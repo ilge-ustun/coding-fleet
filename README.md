@@ -104,7 +104,7 @@ replaceable at that seam.
 | role | runs as | model | does | may not |
 |---|---|---|---|---|
 | story writer | `fleet write-story`: `claude -p`, tools Read/Grep/Glob/Bash/Write | `STORY_MODEL`, default `opus` (alias: the newest Opus) | reads the epic's tip in a throwaway worktree, verifies the premise, writes `.stories/<id>.md` at `status: draft` | commit, implement, touch any other file |
-| builder | the launcher (`ts/src/launch.ts`, through `lib/agents.ts`): `claude -p`, tools Read/Write/Edit/Grep/Glob/Bash | `BUILDER_MODEL`, default `sonnet` (alias: the newest Sonnet); a story's `model:` overrides it | implements the story under mandatory TDD in `../wt-<id>`, commits per task, runs the tests it wrote or changed (not the whole baseline: the harness runs that), hands `ACn-tdd-*.patch` + `.test` to `.review-out/mutations/` (the harness runs them: the tdd check); when the harness's baseline is RED at its head, or a pair is not RED in the tdd check, it is resumed (`--resume`) with the logs and fixes them before the reviewer runs | write under `.fleet/` or a `scope_deny` path; guess at a decision the story does not make (it writes `.blocked/<id>.md` and stops) |
+| builder | the launcher (`ts/src/launch.ts`, through `lib/agents.ts`): `claude -p`, tools Read/Write/Edit/Grep/Glob/Bash | `BUILDER_MODEL`, default `sonnet` (alias: the newest Sonnet), builds round 1; a story's `model:` builds from round 2 | implements the story under mandatory TDD in `../wt-<id>`, commits per task, runs the tests it wrote or changed (not the whole baseline: the harness runs that), hands `ACn-tdd-*.patch` + `.test` to `.review-out/mutations/` (the harness runs them: the tdd check); when the harness's baseline is RED at its head, or a pair is not RED in the tdd check, it is resumed (`--resume`) with the logs and fixes them before the reviewer runs | write under `.fleet/` or a `scope_deny` path; guess at a decision the story does not make (it writes `.blocked/<id>.md` and stops) |
 | reviewer | the launcher: `codex exec --json` | codex's default, or `REVIEWER_MODEL` | in a clean worktree at the builder's head, told the harness's baseline result: reads files, runs the tests it needs, writes one mutation per AC and optional probes, ends with `VERDICT: PASS\|FAIL\|SPEC` | leave the tree dirty (the run stops) |
 | the machine | the launcher: `ts/src/lib/baseline.ts`, `scope.ts`, `evidence.ts` over `ts/src/classifier.ts`, `ts/src/lib/verdict.ts` | none | baseline, scope, applies every mutation, runs every probe, computes the verdict | grant a PASS the reviewer did not give |
 | the coordinator (optional) | an interactive agent session on any harness, guided by `skills/` | any | intent, draft review, hand edits, reading verdicts, deciding what follows, maintaining the harness | promote, land, launch, deploy, touch tokens |
@@ -143,7 +143,7 @@ The frontmatter:
 | `round` | the launcher | rounds run so far; `MAX_ROUNDS` (default 2) more per launch |
 | `base` | the writer | `epic/<name>`, or absent for the integration branch |
 | `scope_deny` | the writer | space-separated globs the builder must not touch; deny-only; `.fleet/*` always |
-| `model` | the coordinator | the builder's model for this story alone, an alias (`sonnet`, `opus`, `fable`) |
+| `model` | the coordinator | the builder's model for this story alone from its round 2, an alias (`sonnet`, `opus`, `fable`); round 1 is `BUILDER_MODEL`'s |
 | `merged` | `fleet merge` | the merge commit's sha, for `fleet revert` and `fleet status` |
 | `not_before` | the launcher, when a reviewer's provider refused | when the refusal lifts (codex's own reset, else a guess); the queue holds for a `ready` story until then; removed at the claim |
 | `reviewer` | `/fallback` | `claude`: Claude reviews every round of the next launch instead of codex; removed at the claim |
@@ -928,7 +928,7 @@ Fleet-level, `${X:-default}` in the code, set in the caller's environment:
 
 | seam | default | meaning |
 |---|---|---|
-| `BUILDER_MODEL` | `sonnet` | the builder; a story's `model:` overrides it |
+| `BUILDER_MODEL` | `sonnet` | the builder of round 1; a story's `model:` builds from round 2 |
 | `STORY_MODEL` | `opus` | the story writer |
 | `REVIEWER_MODEL` | empty | empty keeps codex's own default; set, `codex exec -m`; recorded as `reviewer:` in the Machine block |
 | `MAX_TURNS` | 60 | the builder's and writer's turn ceiling |
