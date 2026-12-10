@@ -1051,6 +1051,7 @@ test/suite.sh       the suite            test/fakes/   claude, codex, vitest, ca
 systemd/            the three timer/service pairs, the Remote Control service and the dashboard
 repos/              the registry         docs/         operations, lessons, coordinators
 AGENTS.md → CLAUDE.md   the same rules for Codex and Claude Code
+LICENSE             MIT
 ```
 
 </details>
@@ -1075,6 +1076,7 @@ AGENTS.md → CLAUDE.md   the same rules for Codex and Claude Code
 | `prompts/README.md` | the agents' prompts: what each one is, its placeholders, and the verdict contract |
 | `systemd/README.md` | the units that run the queue, the bot and the dashboard unattended, and how to install them |
 | `skills/<name>/SKILL.md` | the coordinator's five procedures ([The coordinator (optional)](#the-coordinator-optional)) |
+| `LICENSE` | MIT: anyone may use, copy, change and share the code, and must keep the notice |
 
 
 </details>
