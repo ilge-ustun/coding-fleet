@@ -72,13 +72,15 @@ serve a branch as the user unit `fleet-test-deploy` on `127.0.0.1:4100`,
 and only there: a server that also listens on another address is stopped,
 and the deploy dies (29 Oct 2026: khaita's `next start` listened on every
 address until its `START_CMD` named `-H 127.0.0.1`).
-Caddy publishes it at `https://<ip>.sslip.io` and holds a Let's
-Encrypt certificate, which it renews on its own. sslip.io is a public DNS
-service that resolves a name to the IP written inside it, so no DNS record
-of ours is involved. `.env.fleet` names the URL:
-`TEST_DEPLOY_URL=https://<ip>.sslip.io`. The site is open, with
-no password: it is the same app as production, reading the same Firestore.
-When nothing is deployed, Caddy answers 502.
+Caddy publishes it at `https://<ip>.sslip.io` and holds a Let's Encrypt
+certificate, which it renews on its own. `<ip>` is the server's public IPv4
+address with dashes for dots (`203-0-113-7` for 203.0.113.7); no file here
+names the real one (case 189). sslip.io is a public DNS service that
+resolves a name to the IP written inside it, so no DNS record of ours is
+involved. `.env.fleet` names the URL as `TEST_DEPLOY_URL`. The site has no
+password: it is the same app as production, reading the same Firestore.
+Stop it when the check is done: `fleet test-deploy <repo> --stop`. When
+nothing is deployed, Caddy answers 502.
 
 ## Unattended
 
@@ -111,7 +113,7 @@ as user units with lingering on (`systemd/README.md`):
 
 - **The test URL's web server, once, as `ubuntu`.** The fleet user has no
   sudo. Install Caddy, open 80 and 443 (Let's Encrypt checks port 80; the
-  site is on 443), and hand it the name:
+  site is on 443), and hand it the name, the server's address for `<ip>`:
 
   ```bash
   sudo apt install -y caddy
@@ -392,6 +394,11 @@ deploys — belongs to that target, not here.
   hold two Next servers beside a story's build. The build takes the target's
   launch lock and waits up to an hour for a running launch. The server is a
   transient unit, gone after a reboot: `/testdeploy` brings it back.
+- **The repo is public (10 Dec 2026), and no file names the machine.** The
+  docs write `<ip>` for its address, and the tests use the documentation
+  ranges (203.0.113.0/24, 2001:db8::/32). Case 189 is red on a file that
+  names the machine's public address, or a host built from an IP. The test
+  URL was stopped the same day, because it has no password.
 - **Commits and PRs name the human only.** No `Co-Authored-By`,
   `Claude-Session`, "Generated with" or model trailer, from the builder, a
   coordinator or an interactive session (the human's decision, 26 Sep). The

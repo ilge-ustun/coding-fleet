@@ -1,6 +1,7 @@
 {
   "name": "fleet-ts",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "The fleet harness's TypeScript side. Run directly by Node (type stripping); no build, no runtime dependencies.",
   "scripts": {

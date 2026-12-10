@@ -193,7 +193,9 @@ curl -s 127.0.0.1:4300/api/health    # {"ok":true,…} after its first read, abo
 The outside reaches it through Caddy, with a password. That is root's edit,
 once, as `ubuntu`: a site of its own, so the test URL's site and the song
 service's routes stay as they are. Caddy 2.6 calls the directive
-`basicauth`; `caddy hash-password` makes the hash.
+`basicauth`; `caddy hash-password` makes the hash. `<ip>` is the server's
+public IPv4 address with dashes for dots (`docs/operations.md`, "The test
+URL").
 
 ```
 fleet.<ip>.sslip.io {
