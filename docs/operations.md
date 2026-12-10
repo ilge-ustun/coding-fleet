@@ -53,7 +53,8 @@ gitconfig, and a harness commit with no identity is fatal, so change the
 `{"commit": "", "pr": "", "sessionUrl": false}`; `builderArgv` passes the
 same with `--settings` to every claude the fleet starts. It also passes
 `--strict-mcp-config` and no `--mcp-config`, so none of them loads an MCP
-server (case 187).
+server (case 187), and `--tools` set to its `--allowedTools`, so it has no
+tool it may not use (case 190).
 
 **Memory, measured:** an interactive Claude Code session is ~530 MB; a Next
 build peaks near 1.4 GB. **Never run a launcher as a child of the session
@@ -221,16 +222,6 @@ deploys — belongs to that target, not here.
   writes about a hundred lines. `fleet reset` keeps it (it removes
   `.runs/<id>-*` only), so a story's earlier rounds stay in the log after
   their evidence is gone.
-- **The builder's allowlist approves; it does not restrict.**
-  `--allowedTools` approves six tools in advance. Every other built-in tool
-  stays available, and the user's `permissions.defaultMode` (`auto` in
-  `~/.claude/settings.json`) decides each call. In the 77 `claude -p`
-  sessions on record in story worktrees (15–22 Oct 2026), 15 called tools
-  outside the list: Monitor 37 times, ToolSearch 7, TaskStop 5, Agent 4, and
-  the Skill tool 3 (`superpowers:test-driven-development`). MCP servers are
-  off since case 187. Open: `--tools` set to the allowlist, or a fixed
-  `--permission-mode`. Either one changes what a builder can do, so it is
-  the human's call.
 
 ## Decided, and why
 
@@ -260,11 +251,25 @@ deploys — belongs to that target, not here.
 - **A claude the fleet starts loads no MCP server** (9 Nov 2026). A
   builder-shaped call loaded the account's five claude.ai connectors: eight
   tools and about 1,900 tokens of context a call. When its prompt asked, it
-  called one, with no denial, because the allowlist does not restrict (gaps,
-  above). No builder session on record called an `mcp__` tool. So every
+  called one, with no denial, because the allowlist did not restrict (until
+  case 190, below). No builder session on record called an `mcp__` tool. So every
   claude gets `--strict-mcp-config` and no `--mcp-config`, which takes away
   nothing a round uses (case 187). The reviewer's codex has no server
   configured (`codex mcp list`).
+- **A claude the fleet starts has only the tools it may use** (11 Dec
+  2026, for tokens). `--allowedTools` approves tools in advance and hides
+  none: a builder had 25 built-in tools, and the user's
+  `permissions.defaultMode` (`auto`) decided each call outside the list. In
+  15–22 Oct, 15 of 77 builder sessions called one (Monitor 37 times,
+  ToolSearch 7, TaskStop 5, Agent 4, Skill 3); in 26 Nov – 11 Dec, 6 of 108
+  did (ToolSearch 3, TaskStop 3), against 2,582 calls to the six. The
+  definitions of the other nineteen were about 17k tokens of every turn's
+  context: 25.2k with `--strict-mcp-config` alone, 7.8k with `--tools` as
+  well (one `claude -p` in an empty folder, CLI 2.1.337). A builder's turn
+  reads about 95k, so a round reads about a sixth less. So `--tools` names
+  the same list as `--allowedTools` (case 190): the writer's five (no
+  `Edit`), the builder's and the fallback reviewer's six. Every tool a claude
+  has is approved in advance, so the permission mode decides nothing.
 - **The dashboard is a read-only service on loopback** (26 Oct 2026, the
   human's choice of two). The other was a static page rebuilt by a timer:
   nothing would listen, but the page would be minutes old, and each phone
