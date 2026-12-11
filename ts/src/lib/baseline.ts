@@ -4,14 +4,31 @@
 // results are files under round-N/baseline/, committed with the status. A
 // red baseline is a machine veto.
 //
-// Green requires tests to have actually run: vitest's JSON reporter says
+// Green requires tests to have actually run. vitest's JSON reporter says
 // numTotalTests=0 with success=false for a transform error, visually
-// identical to a caught bug in the terminal (L-08). The rule is
-// `jq -e '.numTotalTests > 0 and .numFailedTests == 0'`, including jq's
-// ordering (a string or an array is "greater than 0"); it is NOT the
-// classifier's rule in vitest-json.ts, which falls through to GREEN — the
-// two differ on purpose, and case 106 stubs that file, so nothing here may
-// import it.
+// identical to a caught bug in the terminal (L-08). And a test worker that
+// dies leaves its file's tests in numTotalTests and in no other count, with
+// success=true (gas 051, 11 Dec 2026: "double free or corruption", L-49).
+// The rule is
+//   jq -e '.numTotalTests > 0 and .numFailedTests == 0
+//          and (.numPassedTests + .numPendingTests + .numTodoTests | numbers) >= .numTotalTests'
+// so every test counted passed, was skipped or is todo. vitest counts it.skip,
+// a skipped describe, skipIf and ctx.skip() in numPendingTests and it.todo in
+// numTodoTests (3.2.7 to 5.1.0), each test once. An absent count is null,
+// which jq's + ignores; a sum that is not a number (no output) or no sum (a
+// string added to a number is an error) is RED under -e; and in jq's order
+// a number is never >= a string, an array or an object, so only a numeric
+// total can be GREEN.
+//
+// And vitest must exit 0. It exits 1 on an unhandled error, such as a
+// rejection no test awaited or a worker that died; the report leaves that
+// out (its success counts failed tests and suites only), and the JSON
+// reporter prints nothing about it. `npx vitest run` fails there, so the
+// baseline does too (L-49).
+//
+// The rule is NOT the classifier's in vitest-json.ts, which falls through
+// to GREEN — the two differ on purpose, and case 106 stubs that file, so
+// nothing here may import it.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,22 +36,54 @@ import { runBashTo } from './proc.ts';
 import { procsInWorktree } from './procs.ts';
 import type { Baseline, Colour } from './types.ts';
 
-/** jq's `v > 0`: numbers by value; null and booleans sort below numbers,
- *  strings, arrays and objects above. */
-const jqGreaterThanZero = (v: unknown): boolean =>
-  typeof v === 'number' ? v > 0 : typeof v === 'string' || (typeof v === 'object' && v !== null);
-
-export function baselineColour(text: string | undefined): Colour {
-  if (text === undefined) return 'RED';
+/** The report as an object, or undefined: no file, not JSON, or not an
+ *  object (`.numTotalTests` errors on an array). */
+function report(text: string | undefined): Record<string, unknown> | undefined {
+  if (text === undefined) return undefined;
   let doc: unknown;
   try {
     doc = JSON.parse(text);
   } catch {
-    return 'RED';
+    return undefined;
   }
-  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return 'RED';   // .numTotalTests errors on an array
-  const o = doc as Record<string, unknown>;
-  return jqGreaterThanZero(o['numTotalTests']) && o['numFailedTests'] === 0 ? 'GREEN' : 'RED';
+  return typeof doc === 'object' && doc !== null && !Array.isArray(doc) ? (doc as Record<string, unknown>) : undefined;
+}
+
+/** jq's `.numPassedTests + .numPendingTests + .numTodoTests | numbers`: null
+ *  (absent) is the identity of +, numbers add; any other value gives no
+ *  number. */
+function ranCount(o: Record<string, unknown>): number | undefined {
+  let sum: number | undefined;
+  for (const v of [o['numPassedTests'], o['numPendingTests'], o['numTodoTests']]) {
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number') return undefined;
+    sum = (sum ?? 0) + v;
+  }
+  return sum;
+}
+
+export function baselineColour(text: string | undefined): Colour {
+  const o = report(text);
+  if (o === undefined) return 'RED';
+  const total = o['numTotalTests'];
+  if (typeof total !== 'number' || total <= 0 || o['numFailedTests'] !== 0) return 'RED';
+  const ran = ranCount(o);
+  return ran !== undefined && ran >= total ? 'GREEN' : 'RED';
+}
+
+/** The `[fleet]` line test.log ends with when the report counts tests that
+ *  did not run: no line of vitest's says so, and the summary shows only
+ *  what failed. Undefined when every count is a number and they add up. */
+export function unrunNote(text: string | undefined): string | undefined {
+  const o = report(text);
+  if (o === undefined) return undefined;
+  const total = o['numTotalTests'];
+  const failed = o['numFailedTests'];
+  const ran = ranCount(o);
+  if (typeof total !== 'number' || typeof failed !== 'number' || ran === undefined) return undefined;
+  const unrun = total - failed - ran;
+  if (unrun <= 0) return undefined;
+  return `[fleet] ${unrun} of ${total} tests did not run: vitest counted them, but not as passed, failed, skipped or todo. A test worker that dies leaves its file's tests so (L-49).`;
 }
 
 /** test.summary.json: jq's `{numTotalTests, numPassedTests, numFailedTests,
@@ -210,13 +259,26 @@ function stepped(step: BaselineStep, onStep: OnStep | undefined, run: () => Colo
   return c;
 }
 
+/** The `[fleet]` line test.log ends with when only the exit status is not
+ *  0: the report counts every test as run and none as failed, and vitest
+ *  printed nothing about why. */
+function statusNote(status: number): string {
+  return `[fleet] the test command exited ${status}, but its JSON report counts every test as run and none as failed. The report leaves out unhandled errors, and the JSON reporter prints none: run the suite without --reporter json to see them (L-49).`;
+}
+
 /** The suite with the JSON reporter, the raw file removed first so a stale
- *  one cannot stand in for a run that wrote nothing; the JSON text back, or
- *  undefined when the runner wrote none. */
-function runVitestJson(wt: string, vitestCmd: string, rawJson: string, logFile: string): string | undefined {
+ *  one cannot stand in for a run that wrote nothing. Its colour — the
+ *  report's (baselineColour) and an exit status of 0 — and the JSON text,
+ *  or undefined when the runner wrote none. The log ends with unrunNote's
+ *  line, or with statusNote's when the status is the only reason for RED. */
+function runVitestJson(wt: string, vitestCmd: string, rawJson: string, logFile: string): { colour: Colour; text: string | undefined } {
   rmSync(rawJson, { force: true });
-  runBashTo(`${vitestCmd} --reporter json --outputFile '${rawJson}'`, { cwd: wt, logFile });
-  return existsSync(rawJson) ? readFileSync(rawJson, 'utf8') : undefined;
+  const status = runBashTo(`${vitestCmd} --reporter json --outputFile '${rawJson}'`, { cwd: wt, logFile });
+  const text = existsSync(rawJson) ? readFileSync(rawJson, 'utf8') : undefined;
+  const fromReport = baselineColour(text);
+  const note = unrunNote(text) ?? (fromReport === 'GREEN' && status !== 0 ? statusNote(status) : undefined);
+  if (note !== undefined) appendFileSync(logFile, `\n${note}\n`);
+  return { colour: fromReport === 'GREEN' && status === 0 ? 'GREEN' : 'RED', text };
 }
 
 export function runBaseline(i: BaselineInput): Baseline {
@@ -224,9 +286,9 @@ export function runBaseline(i: BaselineInput): Baseline {
   mkdirSync(ev, { recursive: true });
   writeFileSync(join(ev, 'commands.json'), `${JSON.stringify(baselineCommands(i), null, 2)}\n`);
   const test = stepped('test', i.onStep, () => {
-    const text = runVitestJson(i.wt, i.vitestCmd, i.rawJson, join(ev, 'test.log'));
-    writeFileSync(join(ev, 'test.summary.json'), summary(text));
-    return baselineColour(text);
+    const r = runVitestJson(i.wt, i.vitestCmd, i.rawJson, join(ev, 'test.log'));
+    writeFileSync(join(ev, 'test.summary.json'), summary(r.text));
+    return r.colour;
   });
   const build = stepped('build', i.onStep, () => tailed(i.buildCmd, i.wt, join(ev, 'build.log')));
   const lint = stepped('lint', i.onStep, () => tailed(i.lintCmd, i.wt, join(ev, 'lint.log')));
@@ -256,7 +318,7 @@ export interface MergeBaselineInput {
 }
 
 export function runMergeBaseline(i: MergeBaselineInput): Baseline {
-  const test = stepped('test', i.onStep, () => baselineColour(runVitestJson(i.wt, i.vitestCmd, i.rawJson, i.testLog)));
+  const test = stepped('test', i.onStep, () => runVitestJson(i.wt, i.vitestCmd, i.rawJson, i.testLog).colour);
   const build = stepped('build', i.onStep, (): Colour => (runBashTo(i.buildCmd, { cwd: i.wt, logFile: i.buildLog }) === 0 ? 'GREEN' : 'RED'));
   const lint = stepped('lint', i.onStep, (): Colour => (runBashTo(i.lintCmd, { cwd: i.wt, logFile: i.lintLog }) === 0 ? 'GREEN' : 'RED'));
   const e2eCmd = i.e2eCmd;

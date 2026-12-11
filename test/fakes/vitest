@@ -11,8 +11,19 @@
 #   fail     numFailedTests>0, an assertionResult with status "failed", success=false
 #   notests  numTotalTests=0, numFailedTestSuites=1, success=false,
 #            suite message "Transform failed …"                       (L-08)
+#   crash    a test worker that died: its file's tests are in numTotalTests
+#            and in no other count, their status "pending", success=true,
+#            exit 1 — the shape vitest 5.1.0 wrote in gas 051, 11 Dec 2026,
+#            after "double free or corruption (!prev)"                 (L-49)
+#   skips    one test skipped (it.skip, counted in numPendingTests) and one
+#            todo (it.todo, numTodoTests) beside two that passed, exit 0 —
+#            how vitest 3.2.7, 5.0.5 and 5.1.0 count them (probed 11 Dec)
+#   unhandled  every test passed and success=true, but exit 1: an unhandled
+#            error, such as a rejection no test awaited. The report leaves
+#            it out, and --reporter json prints nothing about it (vitest
+#            3.2.7 and 5.1.0, probed 11 Dec)                          (L-49)
 #
-#   FAKE_VITEST=pass | fail | notests
+#   FAKE_VITEST=pass | fail | notests | crash | skips | unhandled
 #   FAKE_VITEST=marker          fail iff src/marker.txt contains FLEET_MUTANT_MARKER
 #                               (Phase 1.4: the fake mutation patch appends that line there)
 #   FAKE_VITEST=marker-notests  pass unmutated; once the marker exists, report zero
@@ -58,6 +69,13 @@ case "$mode" in
     rc=1; json='{"numTotalTestSuites":1,"numPassedTestSuites":0,"numFailedTestSuites":1,"numTotalTests":2,"numPassedTests":1,"numFailedTests":1,"numPendingTests":0,"success":false,"testResults":[{"name":"fake.test.tsx","status":"failed","message":"","assertionResults":[{"fullName":"fake suite a","status":"failed","failureMessages":["AssertionError: expected 1 to be 2"]},{"fullName":"fake suite b","status":"passed","failureMessages":[]}]}]}' ;;
   notests)
     rc=1; json='{"numTotalTestSuites":1,"numPassedTestSuites":0,"numFailedTestSuites":1,"numTotalTests":0,"numPassedTests":0,"numFailedTests":0,"numPendingTests":0,"success":false,"testResults":[{"name":"fake.test.tsx","status":"failed","message":"Transform failed with 1 error","assertionResults":[]}]}' ;;
+  crash)
+    echo 'double free or corruption (!prev)' >&2
+    rc=1; json='{"numTotalTestSuites":2,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":1,"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]}]},{"name":"crash.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"crash suite c","status":"pending","failureMessages":[]},{"fullName":"crash suite d","status":"pending","failureMessages":[]}]}]}' ;;
+  unhandled)
+    rc=1; json='{"numTotalTestSuites":1,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":2,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]}]}]}' ;;
+  skips)
+    rc=0; json='{"numTotalTestSuites":1,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":1,"numTodoTests":1,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]},{"fullName":"fake suite c","status":"skipped","failureMessages":[]},{"fullName":"fake suite d","status":"todo","failureMessages":[]}]}]}' ;;
   *) echo "fleet/test/fakes/vitest: unknown FAKE_VITEST='$FAKE_VITEST'" >&2; exit 2 ;;
 esac
 
