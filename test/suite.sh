@@ -3607,7 +3607,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
        case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
        case_193_effort case_194_no_user_settings case_195_builder_budget
-       case_196_fail_without_evidence)
+       case_196_fail_without_evidence case_197_review_prompt_findings_and_notes)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6119,6 +6119,20 @@ case_196_fail_without_evidence() {
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_eq "$(calls claude)" 2 "a second builder round"
   assert_not_grep 'without evidence' "$REPO/.review/$STORY.md" "a backed FAIL"
+}
+
+# What the reviewer is told a FAIL rests on, and what is a note: a gap is a
+# finding only when a developer could plausibly make the change and the
+# user would see it, or the app would send, store or write differently
+# (L-47). A text check — weak, stated as such; the real check is a real
+# story's rounds. Red while prompts/review.md does not say it.
+case_197_review_prompt_findings_and_notes() {
+  CASE="197 the review prompt says what a FAIL rests on and what is a note"; fixture c197
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_grep 'A FAIL must rest on evidence the harness runs' "$TRACE/codex-prompt-1" "the rule"
+  assert_grep 'a change a developer could plausibly make' "$TRACE/codex-prompt-1" "a finding is plausible…"
+  assert_grep 'it changes what the user sees' "$TRACE/codex-prompt-1" "…and seen"
+  assert_grep 'they do not decide your VERDICT' "$TRACE/codex-prompt-1" "notes do not decide"
 }
 
 for c in "${CASES[@]}"; do

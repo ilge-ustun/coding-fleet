@@ -1014,7 +1014,14 @@ input the verdict was built not to trust.
 **Prevention:** a reviewer FAIL with every check green is computed
 `FAIL — reviewer FAIL without evidence` and stops the story at
 `needs_human` after that round, as SPEC does (`ts/src/lib/verdict.ts`,
-`ts/src/launch.ts`). It stays a FAIL: the machine grants nothing.
+`ts/src/launch.ts`). It stays a FAIL: the machine grants nothing. And
+`prompts/review.md` defines a finding: a change a developer could plausibly
+make that alters what the user sees or what the app sends, stores or
+writes. The source's spelling, a file moved, an element no longer on
+screen, an assertion missing where no plausible change would slip past,
+tests beyond the criteria: notes, which reach the builder and do not
+decide the verdict.
 
 **Enforced by:** `case_196_fail_without_evidence`; the rule by
-`verdict.test.ts`.
+`verdict.test.ts`; the prompt's words by
+`case_197_review_prompt_findings_and_notes` (a text check).
