@@ -190,10 +190,16 @@ describe('splitCommand — an unquoted $FLEET_NOTIFY_CMD', () => {
   });
 });
 
-describe('builderModelForRound — a haiku story gets one round (24 Sep)', () => {
-  it('round 1 keeps whatever the story asked for', () => {
-    expect(builderModelForRound('haiku', 1, 'sonnet')).toBe('haiku');
-    expect(builderModelForRound('opus', 1, 'sonnet')).toBe('opus');
+describe('builderModelForRound — round 1 on the default, the story\'s model from round 2 (11 Dec)', () => {
+  it('round 1 is the default\'s, whatever the story asked for', () => {
+    expect(builderModelForRound('opus', 1, 'sonnet')).toBe('sonnet');
+    expect(builderModelForRound('fable', 1, 'sonnet')).toBe('sonnet');
+    expect(builderModelForRound('haiku', 1, 'sonnet')).toBe('sonnet');
+    expect(builderModelForRound('sonnet', 1, 'opus')).toBe('opus');
+  });
+  it('a later round, in this launch or a later one, is the story\'s', () => {
+    expect(builderModelForRound('opus', 2, 'sonnet')).toBe('opus');
+    expect(builderModelForRound('opus', 3, 'sonnet')).toBe('opus');
   });
   it('a later round of a haiku story goes to the default', () => {
     expect(builderModelForRound('haiku', 2, 'sonnet')).toBe('sonnet');

@@ -415,6 +415,17 @@ deploys — belongs to that target, not here.
   191), and the writer is told to split. The lint is the writer's and the
   coordinator's check, not the queue's: a human may still promote a wider
   story.
+- **Round 1 is the default model's; a story's `model:` builds from round
+  2** (11 Dec 2026, for tokens). From the `builder.json` of every round, 20
+  Sep – 10 Dec: an opus round cost $2.91 at list price and a sonnet round
+  $0.41; round 1 passed 67% of the time on opus (84 stories), 69% on sonnet
+  (65). Opus is about 1.7 times sonnet's price a token. Its round 1 took
+  about 50 turns at any number of ACs, and 21 of 84 stopped at
+  `MAX_TURNS`. Sonnet's took 4 to 16, growing with the ACs. The writer chose
+  opus for the harder stories, so the two PASS rates are not of the same
+  stories. What sonnet does with an opus story's round 1 is the trial: the
+  Machine block records each round's builder, and round 2 is opus's as
+  before. Case 192; case 114's haiku is the default's in every round.
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.

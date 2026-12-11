@@ -112,12 +112,15 @@ export function chooseBuildPrompt(o: { round: number; roundStart: number; review
   return 'build-round2.md';
 }
 
-/** 24 Sep: a haiku story gets one round. After that the default builder
- *  model takes over (sonnet if the default is haiku as well), so trying the
- *  cheap model costs one round at most. */
+/** 11 Dec: round 1 is built by the default builder model, and the story's
+ *  model builds from round 2, once a review has said what is wrong: an opus
+ *  round cost seven sonnet rounds and passed round 1 no more often (case
+ *  192). A haiku story's later rounds go to the default too (sonnet if the
+ *  default is haiku as well): haiku is retired (case 114). */
 export const isHaiku = (m: string): boolean => m === 'haiku' || m.startsWith('claude-haiku');
 export function builderModelForRound(model: string, round: number, fallback: string): string {
-  if (round <= 1 || !isHaiku(model)) return model;
+  if (round <= 1) return fallback;
+  if (!isHaiku(model)) return model;
   return isHaiku(fallback) ? 'sonnet' : fallback;
 }
 
@@ -415,7 +418,7 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
   }
 
   // Epics: a story may name the branch it is cut from; BASE_BRANCH is the
-  // default. And it may name the model that builds it.
+  // default. And it may name the model that builds it from round 2.
   const storyBase = storyField(root, storyId, 'base') || cfg.baseBranch;
   if (storyBase !== cfg.baseBranch) log(`base: ${storyBase} (from the story)`);
   let builderModel = knobs.builderModel;
@@ -696,7 +699,7 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
       state.round = String(round);
       const reviewFileText = isFile(reviewFile) ? readFileSync(reviewFile, 'utf8') : '';
       const roundModel = builderModelForRound(builderModel, round, knobs.builderModel);
-      if (roundModel !== builderModel) log(`model: ${roundModel} for round ${round} — haiku builds one round`);
+      if (roundModel !== builderModel) log(`model: ${roundModel} for round ${round} — ${round <= 1 ? `the story's ${builderModel} builds from round 2` : 'haiku is retired'}`);
       const buildPrompt = (round === roundStart + 1 && answered !== '' ? `${render('answered.md')}\n\n${answered}\n=== END ===\n\n` : '')
         + render(chooseBuildPrompt({ round, roundStart, reviewText, reviewFileText }));
 
