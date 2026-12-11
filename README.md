@@ -539,7 +539,7 @@ time is a `start` and an `end` with the same `span`. An instant is a `mark`.
 | `epic` | `new-epic` | CREATED, and the sha |
 | `queue` | `run-queue`: `pickup` (with `ready_since` and `wait_s`), `drain`, `held` | |
 | `launch` · `install` · `round` | `launch` | the verdict, BLOCKED, UNAVAILABLE, BUILDER_REFUSED, DIED, KILLED |
-| `builder` | `launch`: `build`, `baseline-fix-<n>`, `tdd-fix-<n>` | OK, ERROR, TIMEOUT, REFUSED, BLOCKED; `head`, `commits`, `turns`, `cost_usd` |
+| `builder` | `launch`: `build`, `baseline-fix-<n>`, `tdd-fix-<n>` | OK, ERROR, TIMEOUT, REFUSED, BLOCKED; `head`, `commits`, `turns`, `cost_usd`; `stop` when the CLI stopped it (`error_max_turns`, `error_max_budget_usd`); the start names the `effort` |
 | `baseline` | `launch` and `merge`: `all`, `test`, `build`, `lint`, `e2e` | GREEN, RED; SKIPPED when the round's stands (L-39) |
 | `tdd` · `mutation` · `probe` | `launch` | the class; `reused` when the tdd check's class stands |
 | `scope` | `launch` | CLEAN, VIOLATION |
@@ -933,6 +933,7 @@ Fleet-level, `${X:-default}` in the code, set in the caller's environment:
 | `STORY_MODEL` | `opus` | the story writer |
 | `REVIEWER_MODEL` | empty | empty keeps codex's own default; set, `codex exec -m`; recorded as `reviewer:` in the Machine block |
 | `MAX_TURNS` | 60 | the builder's and writer's turn ceiling |
+| `BUILDER_MAX_BUDGET_USD` | 10 | each builder call's `--max-budget-usd`, in dollars at list price; `0` for none. A call stopped by it is reviewed like one stopped by `MAX_TURNS` (case 195) |
 | `MAX_ROUNDS` | 2 | rounds per launch before `needs_human` |
 | `BASELINE_FIXES` | 2 | times a round's RED baseline goes back to its builder's session with the RED logs before the reviewer runs; 0 fails the round on it at once |
 | `TDD_FIXES` | 2 | times the tdd check hands the builder's pairs that are not RED back to its session before the reviewer runs; 0 hands nothing back, and the verdict reads them |

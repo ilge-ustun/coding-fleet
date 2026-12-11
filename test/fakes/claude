@@ -55,6 +55,9 @@
 #
 #   garbage   `not json {` — not JSON at all
 #   shape     `{"unexpected":"shape"}` — JSON, but not the CLI's object
+#   budget    the object of a call stopped by --max-budget-usd, as CLI
+#             2.1.337 prints it: is_error, subtype error_max_budget_usd,
+#             an empty result
 #
 # FAKE_BUILDER_USED=<model> adds `modelUsage` naming it — the model the
 # requested alias resolved to.
@@ -195,6 +198,7 @@ case "${FAKE_BUILDER_OUTPUT:-json}" in
            else
              printf '{"is_error":false,"result":"fake builder did: %s (call %s)","session_id":"%s"}\n' "$mode" "$n" "$session"
            fi ;;
+  budget)  printf '{"type":"result","subtype":"error_max_budget_usd","is_error":true,"result":"","errors":["Reached maximum budget ($10)"],"num_turns":3,"total_cost_usd":10.42,"session_id":"%s"}\n' "$session" ;;
   garbage) printf 'not json {\n' ;;
   shape)   printf '{"unexpected":"shape"}\n' ;;
   *) echo "fleet/test/fakes/claude: unknown FAKE_BUILDER_OUTPUT='$FAKE_BUILDER_OUTPUT'" >&2; exit 2 ;;

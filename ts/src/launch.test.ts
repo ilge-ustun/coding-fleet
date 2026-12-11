@@ -111,6 +111,12 @@ describe('readKnobs — the ${X:-default} knobs', () => {
     expect(() => readKnobs({ BUILDER_EFFORT: 'hihg' }, '/f')).toThrow(Die);
     expect(() => readKnobs({ BUILDER_EFFORT: 'High' }, '/f')).toThrow(Die);
   });
+  it('BUILDER_MAX_BUDGET_USD: 10 by default, a number of dollars, 0 for no cap (case 195)', () => {
+    expect(readKnobs({}, '/f').builderMaxBudgetUsd).toBe('10');
+    expect(readKnobs({ BUILDER_MAX_BUDGET_USD: '2.5' }, '/f').builderMaxBudgetUsd).toBe('2.5');
+    expect(readKnobs({ BUILDER_MAX_BUDGET_USD: '0' }, '/f').builderMaxBudgetUsd).toBe('0');
+    expect(() => readKnobs({ BUILDER_MAX_BUDGET_USD: '$10' }, '/f')).toThrow(Die);
+  });
   it('a non-numeric MAX_ROUNDS, AGENT_TIMEOUT or FLEET_LOCK_WAIT is a die, 30m and abc alike', () => {
     expect(() => readKnobs({ MAX_ROUNDS: 'abc' }, '/f')).toThrow(Die);
     expect(() => readKnobs({ AGENT_TIMEOUT: '30m' }, '/f')).toThrow(/AGENT_TIMEOUT/);

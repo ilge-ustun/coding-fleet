@@ -450,6 +450,14 @@ deploys — belongs to that target, not here.
   `autoMemoryEnabled: false` in its `--settings` (case 194). Checked with
   the CLI before: the subscription login still authenticates, Write, Edit
   and Bash run, a commit has no trailer, and no skill is visible.
+- **Each builder call has a $10 cap** (11 Dec 2026, the human's call).
+  `MAX_TURNS` bounds a builder's turns, not what they read: one call of
+  419 cost $13.99 in 39 turns, the next two $8.56 and $7.84 at the turn
+  ceiling, and 99% were under $7.23. So `BUILDER_MAX_BUDGET_USD` (10, `0`
+  for none) is passed as `--max-budget-usd`. The CLI checks it after each
+  turn, so a call can pass it by a turn. A call it stops is reviewed like
+  one `MAX_TURNS` stops, and the builder's end event names the stop. The
+  writer and the fallback reviewer have no cap (case 195).
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.

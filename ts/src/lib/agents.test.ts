@@ -46,6 +46,13 @@ describe('the argv the CLIs get', () => {
     expect(effort(builderArgv({ model: 'sonnet', maxTurns: '60', effort: '' }))).toBe('medium');
   });
 
+  it('builder: --max-budget-usd when a cap is named, none for empty or 0 (case 195)', () => {
+    const a = builderArgv({ model: 'sonnet', maxTurns: '60', maxBudgetUsd: '10' });
+    expect(a[a.indexOf('--max-budget-usd') + 1]).toBe('10');
+    expect(builderArgv({ model: 'sonnet', maxTurns: '60', maxBudgetUsd: '0' })).not.toContain('--max-budget-usd');
+    expect(builderArgv({ model: 'sonnet', maxTurns: '60' })).not.toContain('--max-budget-usd');
+  });
+
   it('effortFor: opus and fable high, any other model medium, a named effort wins', () => {
     for (const m of ['opus', 'claude-opus-5-5', 'fable', 'claude-fable-5-1']) expect(effortFor(m, '')).toBe('high');
     for (const m of ['sonnet', 'claude-sonnet-5-5', 'haiku', 'fleet-test-model']) expect(effortFor(m, '')).toBe('medium');
@@ -66,6 +73,11 @@ describe('the argv the CLIs get', () => {
 describe('builderUsage — the turns and the cost the CLI reports', () => {
   it('reads num_turns and total_cost_usd from the result object', () => {
     expect(builderUsage('{"type":"result","num_turns":31,"total_cost_usd":1.2345,"is_error":false}')).toEqual({ turns: 31, costUsd: 1.2345 });
+  });
+  it('and what stopped it, when it was not a success: the turn ceiling, the budget (case 195)', () => {
+    expect(builderUsage('{"subtype":"error_max_turns","is_error":true,"num_turns":61}')).toEqual({ turns: 61, stop: 'error_max_turns' });
+    expect(builderUsage('{"subtype":"error_max_budget_usd","is_error":true,"result":""}')).toEqual({ stop: 'error_max_budget_usd' });
+    expect(builderUsage('{"subtype":"success","is_error":false}')).toEqual({});
   });
   it('is empty for output that is not that object, or a field that is not a number', () => {
     expect(builderUsage('not json')).toEqual({});
