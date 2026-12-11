@@ -106,6 +106,15 @@ Known weakness as not observed.
 - Do not make the source's spelling an instrument (a constant's name, a
   number's spelling, which file holds a line), nor elements the user can
   no longer reach: a reviewer may only note them (L-47).
+- Security is an allowlist, never a search. When the story touches what a
+  user typed, member data or a secret, state what is allowed at each sink:
+  the attribute names the code may set, the requests it may send (method
+  and URL), the members of the window and the storage it may use, and what
+  may be logged (nothing). Have the shared test fake or a lint rule refuse
+  everything else, and have a new feature extend those lists by name. A
+  check that searches for a leaked value ("the draft appears in no
+  attribute") is evaded by any encoding of it, and each review finds
+  another (L-48).
 
 Write the file. Do not implement anything, do not touch any other file, and
 do not commit.

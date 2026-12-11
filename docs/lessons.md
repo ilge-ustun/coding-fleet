@@ -1025,3 +1025,30 @@ decide the verdict.
 **Enforced by:** `case_196_fail_without_evidence`; the rule by
 `verdict.test.ts`; the prompt's words by
 `case_197_review_prompt_findings_and_notes` (a text check).
+
+### L-48 — a harm check that searched for the leaked value was evaded by an encoding
+
+**What happened:** gas-whatsapp-flow 033 (11 Dec 2026, the admin app's
+live updates) carried 030's harm checks as a criterion paired with every
+scenario. One of them, Z2, searched each attribute the code set for the
+admin's draft text. Round 10's reviewer wrote the draft into a `data-`
+attribute as JSON: its newline became `\n`, the search missed it, the
+mutation survived, and the story stopped at its fourth needs_human —
+after rounds that had found a new ordering, or a new way around a check,
+each time.
+
+**Lesson:** a check that looks for a value where it should not be can be
+evaded by any transformation of the value, so a reviewer free to choose
+the change always finds one more. A rule that says what is allowed
+cannot be evaded that way: an attribute not on the list is refused
+whatever it holds.
+
+**Prevention:** the writer's prompt and the fleet-story skill state
+security as allowlists at each sink — attribute names, requests (method
+and URL), window members, storage, logging — enforced by the shared test
+fake and lint rules, extended by name per feature, and kept in a small
+story of its own rather than as a criterion paired with every scenario.
+
+**Enforced by:** `case_198_writer_security_as_allowlist` (a text check of
+the rendered writer prompt).
+

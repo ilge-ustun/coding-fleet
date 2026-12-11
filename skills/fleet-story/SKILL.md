@@ -144,6 +144,14 @@ skeleton took nine rounds, a six-AC view three, a four-AC API one):
   one it dropped.
 - **No instrument on the source's spelling or on unreachable state** —
   a reviewer only notes those now (L-47).
+- **Security as allowlists, enforced once.** What a user typed, member
+  data or a secret: say what each sink allows — attribute names, requests
+  (method and URL), window members, storage, logging (none) — and make the
+  shared test fake and lint rules refuse the rest; a feature extends the
+  lists by name. Never a search for the leaked value: gas 033's harm check
+  looked for the draft in the attributes, and round 10 hid it there as
+  JSON with its newline escaped (L-48). Keep such a contract in its own
+  small story, not as a criterion paired with every scenario of a big one.
 - **Measure third-party behaviour yourself before promoting** (an Intl
   date format, whether an EventSource fires on a comment line): two of the
   030–033 questions came from it.

@@ -3607,7 +3607,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
        case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
        case_193_effort case_194_no_user_settings case_195_builder_budget
-       case_196_fail_without_evidence case_197_review_prompt_findings_and_notes)
+       case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
+       case_198_writer_security_as_allowlist)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6133,6 +6134,23 @@ case_197_review_prompt_findings_and_notes() {
   assert_grep 'a change a developer could plausibly make' "$TRACE/codex-prompt-1" "a finding is plausible…"
   assert_grep 'it changes what the user sees' "$TRACE/codex-prompt-1" "…and seen"
   assert_grep 'they do not decide your VERDICT' "$TRACE/codex-prompt-1" "notes do not decide"
+}
+
+# 11 Dec 2026. gas 033's harm check Z2 searched the page's attributes for
+# the admin's draft; round 10 hid the draft in a data- attribute as JSON,
+# its newline escaped, and Z2 missed it. A search for a leaked value is
+# evaded by any encoding, so the writer states security as what is allowed
+# at each sink, refused by the shared fake or a lint rule (L-48).
+# Red while prompts/write-story.md lacks the rule.
+case_198_writer_security_as_allowlist() {
+  CASE="198 the writer's prompt states security as an allowlist, not a search"; fixture c198
+  git -C "$REPO" push -q origin base:epic/test
+  local out rc
+  out="$( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+          bash "$FLEET/fleet" write-story t 951 "the reply keeps the draft" --base epic/test 2>&1 )"; rc=$?
+  assert_eq "$rc" 0 "the draft is written"
+  assert_grep 'Security is an allowlist, never a search' "$TRACE/claude-prompt-1" "the rule"
+  assert_grep 'the shared test fake or a lint rule' "$TRACE/claude-prompt-1" "what enforces it"
 }
 
 for c in "${CASES[@]}"; do
