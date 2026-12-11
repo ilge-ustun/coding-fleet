@@ -929,6 +929,7 @@ Fleet-level, `${X:-default}` in the code, set in the caller's environment:
 | seam | default | meaning |
 |---|---|---|
 | `BUILDER_MODEL` | `sonnet` | the builder of round 1; a story's `model:` builds from round 2 |
+| `BUILDER_EFFORT` | empty | every builder call's `--effort` (`low` `medium` `high` `xhigh` `max`); empty is the model's own: `high` for opus and fable, `medium` for any other. The writer and the fallback reviewer always take the model's own. Never the user's settings (case 193) |
 | `STORY_MODEL` | `opus` | the story writer |
 | `REVIEWER_MODEL` | empty | empty keeps codex's own default; set, `codex exec -m`; recorded as `reviewer:` in the Machine block |
 | `MAX_TURNS` | 60 | the builder's and writer's turn ceiling |

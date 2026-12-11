@@ -3603,7 +3603,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_184_dashboard_machine
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
-       case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2)
+       case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
+       case_193_effort)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -5990,6 +5991,43 @@ case_192_story_model_from_round_2() {
   CASE="192b the default is still the knob's"; fixture c192b
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 BUILDER_MODEL=opus
   assert_eq "$(arg_after --model "$TRACE/claude-args-1")" opus "BUILDER_MODEL=opus builds round 1"
+}
+
+# 11 Dec 2026. The effort each claude ran at was the user's: the CLI sends
+# medium unless a setting says otherwise, and ~/.claude/settings.json set
+# xhigh for opus (modelSettings) for the human's own sessions. So every
+# sonnet round on record ran at medium, every opus round and every writer
+# at xhigh, and thinking was 57% of opus's output, 17% of sonnet's. Now
+# the fleet names it: BUILDER_EFFORT, else high for opus and fable and
+# medium for any other model (sonnet's level, the one its 69% round-1 PASS
+# was measured at).
+# Red while builderArgv passes no --effort.
+case_193_effort() {
+  CASE="193a each round names its effort: sonnet medium, opus high"; fixture c193a
+  sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  assert_eq "$(calls claude)" 2 "two builder rounds"
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-1")" medium "round 1, sonnet: medium"
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-2")" high "round 2, opus: high"
+  assert_eq "$(jq -r 'select(.pass == "builder" and .event == "start") | .effort' "$REPO/.runs/events.jsonl" | paste -sd' ')" "medium high" "the builder's events name it"
+
+  CASE="193b BUILDER_EFFORT names it for every round"; fixture c193b
+  sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL BUILDER_EFFORT=low
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-1") $(arg_after --effort "$TRACE/claude-args-2")" "low low" "both rounds"
+
+  CASE="193c an effort the CLI does not know stops the launch before any agent"; fixture c193c
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS BUILDER_EFFORT=hihg
+  assert_eq "$RC" 1 "exit 1"
+  assert_grep "BUILDER_EFFORT" "$LOG" "naming the knob"
+  assert_eq "$(calls claude)" 0 "no builder ran"
+
+  CASE="193d the writer names its effort too"; fixture c193d
+  git -C "$REPO" push -q origin base:epic/test
+  ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+      bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
+  assert_eq "$(calls claude)" 1 "the writer ran"
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-1")" high "on opus: high"
 }
 
 for c in "${CASES[@]}"; do

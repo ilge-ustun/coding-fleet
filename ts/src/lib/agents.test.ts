@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  ALLOWED_TOOLS, NO_ATTRIBUTION, builderArgv, builderModelUsed, builderUsage, builderSessionId, claudeRefusal, parseBuilderOutput, reviewerArgv, reviewerModelUsed, reviewerMessages, reviewerRefusal, runBuilder, runReviewer,
+  ALLOWED_TOOLS, NO_ATTRIBUTION, builderArgv, effortFor, builderModelUsed, builderUsage, builderSessionId, claudeRefusal, parseBuilderOutput, reviewerArgv, reviewerModelUsed, reviewerMessages, reviewerRefusal, runBuilder, runReviewer,
 } from './agents.ts';
 
 const FAKES = resolve(import.meta.dirname, '../../../test/fakes');
@@ -21,7 +21,7 @@ function shadowed(env: NodeJS.ProcessEnv, name: string): NodeJS.ProcessEnv {
 describe('the argv the CLIs get', () => {
   it('builder: claude -p, the model, the turn ceiling, the tools and no other (case 190), JSON out, attribution off (case 147), no MCP server (case 187)', () => {
     expect(builderArgv({ model: 'claude-sonnet-4-6', maxTurns: '60' })).toEqual([
-      '-p', '--model', 'claude-sonnet-4-6', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
+      '-p', '--model', 'claude-sonnet-4-6', '--effort', 'medium', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
       '--settings', NO_ATTRIBUTION, '--strict-mcp-config',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' })).toEqual(expect.arrayContaining(['--allowedTools', 'Read,Write', '--tools']));
@@ -33,10 +33,24 @@ describe('the argv the CLIs get', () => {
 
   it('builder resumed: the same argv, then --resume and the session id (a baseline fix, case 155)', () => {
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: 'b1f0c2de-0000-4000-8000-000000000001' })).toEqual([
-      '-p', '--model', 'sonnet', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
+      '-p', '--model', 'sonnet', '--effort', 'medium', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
       '--settings', NO_ATTRIBUTION, '--strict-mcp-config', '--resume', 'b1f0c2de-0000-4000-8000-000000000001',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: '' })).not.toContain('--resume');
+  });
+
+  it('builder: the effort named, else the model\'s own — never the user\'s settings (case 193)', () => {
+    const effort = (a: string[]): string | undefined => a[a.indexOf('--effort') + 1];
+    expect(effort(builderArgv({ model: 'opus', maxTurns: '60' }))).toBe('high');
+    expect(effort(builderArgv({ model: 'opus', maxTurns: '60', effort: 'low' }))).toBe('low');
+    expect(effort(builderArgv({ model: 'sonnet', maxTurns: '60', effort: '' }))).toBe('medium');
+  });
+
+  it('effortFor: opus and fable high, any other model medium, a named effort wins', () => {
+    for (const m of ['opus', 'claude-opus-5-5', 'fable', 'claude-fable-5-1']) expect(effortFor(m, '')).toBe('high');
+    for (const m of ['sonnet', 'claude-sonnet-5-5', 'haiku', 'fleet-test-model']) expect(effortFor(m, '')).toBe('medium');
+    expect(effortFor('opus', 'xhigh')).toBe('xhigh');
+    expect(effortFor('sonnet', 'max')).toBe('max');
   });
 
   it('reviewer: codex exec --json, no sandbox, -m only when a model is named (cases 103, 103b)', () => {

@@ -426,6 +426,18 @@ deploys — belongs to that target, not here.
   stories. What sonnet does with an opus story's round 1 is the trial: the
   Machine block records each round's builder, and round 2 is opus's as
   before. Case 192; case 114's haiku is the default's in every round.
+- **The fleet names each claude's effort** (11 Dec 2026, the human's
+  call). With no `--effort` the CLI sends `medium` unless a setting names
+  another, and `~/.claude/settings.json` named `xhigh` for opus
+  (`modelSettings`, for the human's own sessions). So every opus builder
+  and every writer ran at `xhigh`, and every sonnet round at `medium`
+  (read from the request each argv sends, CLI 2.1.337). Thinking was 57%
+  of opus's output, 17% of sonnet's; a writer call cost $3.27 (30 calls).
+  Now `--effort` is always passed: `BUILDER_EFFORT`, else `high` for opus
+  and fable, `medium` for any other model, the level sonnet's 69% round-1
+  PASS was measured at. `high` for opus is a step down from `xhigh`, not
+  measured yet: the builder's start event records the effort, so the next
+  epic shows it (case 193).
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.
