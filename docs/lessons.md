@@ -1066,15 +1066,18 @@ GREEN and the story passed. `npx vitest run` exits 1 on the same tree.
 
 **Lesson:** "no test failed" is not "every test passed". A report can
 count a test it never ran. Count what ran, not only what failed: the
-tests that passed, were skipped or are todo must add up to the total.
+tests that passed, were skipped or are todo must add up to the total. And
+a runner's exit status is its own verdict: vitest's report leaves out what
+made it exit 1.
 
 **Prevention:** by construction. `baselineColour` (`ts/src/lib/baseline.ts`)
 requires `numPassedTests + numPendingTests + numTodoTests >=
 numTotalTests`; vitest counts `it.skip` in `numPendingTests` and `it.todo`
-in `numTodoTests`, so a suite with them stays GREEN. When tests did not
-run, `test.log` ends with a `[fleet]` line that says how many. The
-mutation classifier (`ts/src/lib/vitest-json.ts`) still reads a dead
+in `numTodoTests`, so a suite with them stays GREEN. The test step is
+also RED when vitest exits non-zero, as it does on an unhandled error the
+report leaves out. `test.log` ends with a `[fleet]` line that says which.
+The mutation classifier (`ts/src/lib/vitest-json.ts`) still reads a dead
 worker as GREEN; that gap is open in `docs/operations.md`.
 
-**Enforced by:** `case_200_baseline_unrun_tests`; the rule by
-`baseline.test.ts`.
+**Enforced by:** `case_200_baseline_unrun_tests`; the exit status by
+`case_201_baseline_vitest_status`; the rule by `baseline.test.ts`.

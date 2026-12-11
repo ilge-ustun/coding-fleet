@@ -473,6 +473,16 @@ deploys — belongs to that target, not here.
   turn, so a call can pass it by a turn. A call it stops is reviewed like
   one `MAX_TURNS` stops, and the builder's end event names the stop. The
   writer and the fallback reviewer have no cap (case 195).
+- **The baseline's test step counts vitest's exit status** (11 Dec 2026,
+  L-49). vitest exits 1 on an unhandled error, such as a rejection no test
+  awaited or a worker that died. Its JSON report leaves that out, and the
+  JSON reporter prints nothing about it, so the fleet said GREEN where
+  `npx vitest run` fails. Now a status that is not 0 is RED, and `test.log`
+  ends with a `[fleet]` line that says so. The report's own rule stays: a
+  `VITEST_CMD` that loses the status, such as a pipe without pipefail, still
+  cannot hide tests that did not run. On 11 Dec the suites of gas, khaita
+  and qr-desktop-scanner exited 0 on develop, so the change turned none of
+  them RED (cases 200, 201).
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.

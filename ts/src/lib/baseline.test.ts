@@ -98,7 +98,7 @@ describe('runBaseline', () => {
     expect(run()).toEqual({ test: 'GREEN', build: 'GREEN', lint: 'GREEN' });
     expect(readFileSync(join(ev, 'baseline/test.summary.json'), 'utf8')).toBe(
       '{\n  "numTotalTests": 2,\n  "numPassedTests": 2,\n  "numFailedTests": 0,\n  "success": true,\n  "failed": []\n}\n');
-    expect(existsSync(join(ev, 'baseline/test.log'))).toBe(true);
+    expect(readFileSync(join(ev, 'baseline/test.log'), 'utf8')).not.toContain('[fleet]');
     expect(readFileSync(join(ev, 'baseline/build.log'), 'utf8')).toBe('');
     expect(readFileSync(join(ev, 'baseline/lint.log'), 'utf8')).toBe('');
     // What fleet merge compares before it reuses this run (L-39).
@@ -125,6 +125,15 @@ describe('runBaseline', () => {
     const log = readFileSync(join(ev, 'baseline/test.log'), 'utf8');
     expect(log).toMatch(/^double free or corruption/);
     expect(log.trimEnd().split('\n').at(-1)).toMatch(/^\[fleet\] 2 of 4 tests did not run/);
+    expect(log.match(/\[fleet\]/g)).toHaveLength(1);
+  });
+
+  it('vitest exits 1 with every test passed (an unhandled error): RED, and test.log says so (L-49)', () => {
+    process.env['FAKE_VITEST'] = 'unhandled';
+    expect(run().test).toBe('RED');
+    expect(readFileSync(join(ev, 'baseline/test.log'), 'utf8').trimEnd().split('\n').at(-1))
+      .toBe('[fleet] the test command exited 1, but its JSON report counts every test as run and none as failed. The report leaves out unhandled errors, and the JSON reporter prints none: run the suite without --reporter json to see them (L-49).');
+    expect(JSON.parse(readFileSync(join(ev, 'baseline/test.summary.json'), 'utf8'))).toMatchObject({ numTotalTests: 2, numFailedTests: 0, success: true });
   });
 
   it('a skipped and a todo test: GREEN, no note', () => {
@@ -142,7 +151,7 @@ describe('runBaseline', () => {
 
   it('a raw file that cannot be summarised: an error object in the summary, whatever the colour', () => {
     const fake = join(dir, 'fake-vitest');
-    writeFileSync(fake, '#!/usr/bin/env bash\nwhile (($#)); do case "$1" in --outputFile) printf "%s" "$OUT" > "$2"; shift 2;; *) shift;; esac; done\nexit 1\n');
+    writeFileSync(fake, '#!/usr/bin/env bash\nwhile (($#)); do case "$1" in --outputFile) printf "%s" "$OUT" > "$2"; shift 2;; *) shift;; esac; done\nexit 0\n');
     chmodSync(fake, 0o755);
     process.env['OUT'] = 'not json';
     expect(run({ vitestCmd: fake }).test).toBe('RED');
@@ -238,6 +247,12 @@ describe('runMergeBaseline', () => {
     process.env['FAKE_VITEST'] = 'crash';
     expect(run().test).toBe('RED');
     expect(readFileSync(join(runs, '900-merge-test.log'), 'utf8').trimEnd().split('\n').at(-1)).toMatch(/^\[fleet\] 2 of 4 tests did not run/);
+  });
+
+  it('vitest exits 1 with every test passed: RED, the note at the end of the test log (L-49)', () => {
+    process.env['FAKE_VITEST'] = 'unhandled';
+    expect(run().test).toBe('RED');
+    expect(readFileSync(join(runs, '900-merge-test.log'), 'utf8').trimEnd().split('\n').at(-1)).toMatch(/^\[fleet\] the test command exited 1, /);
   });
 
   it('build and lint: the status is the command\'s, the whole of both streams in the log (no tail — runBaseline keeps 200)', () => {

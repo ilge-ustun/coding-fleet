@@ -18,8 +18,12 @@
 #   skips    one test skipped (it.skip, counted in numPendingTests) and one
 #            todo (it.todo, numTodoTests) beside two that passed, exit 0 —
 #            how vitest 3.2.7, 5.0.5 and 5.1.0 count them (probed 11 Dec)
+#   unhandled  every test passed and success=true, but exit 1: an unhandled
+#            error, such as a rejection no test awaited. The report leaves
+#            it out, and --reporter json prints nothing about it (vitest
+#            3.2.7 and 5.1.0, probed 11 Dec)                          (L-49)
 #
-#   FAKE_VITEST=pass | fail | notests | crash | skips
+#   FAKE_VITEST=pass | fail | notests | crash | skips | unhandled
 #   FAKE_VITEST=marker          fail iff src/marker.txt contains FLEET_MUTANT_MARKER
 #                               (Phase 1.4: the fake mutation patch appends that line there)
 #   FAKE_VITEST=marker-notests  pass unmutated; once the marker exists, report zero
@@ -68,6 +72,8 @@ case "$mode" in
   crash)
     echo 'double free or corruption (!prev)' >&2
     rc=1; json='{"numTotalTestSuites":2,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":1,"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]}]},{"name":"crash.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"crash suite c","status":"pending","failureMessages":[]},{"fullName":"crash suite d","status":"pending","failureMessages":[]}]}]}' ;;
+  unhandled)
+    rc=1; json='{"numTotalTestSuites":1,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":2,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]}]}]}' ;;
   skips)
     rc=0; json='{"numTotalTestSuites":1,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":1,"numTodoTests":1,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]},{"fullName":"fake suite c","status":"skipped","failureMessages":[]},{"fullName":"fake suite d","status":"todo","failureMessages":[]}]}]}' ;;
   *) echo "fleet/test/fakes/vitest: unknown FAKE_VITEST='$FAKE_VITEST'" >&2; exit 2 ;;

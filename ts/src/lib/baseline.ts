@@ -20,6 +20,12 @@
 // a number is never >= a string, an array or an object, so only a numeric
 // total can be GREEN.
 //
+// And vitest must exit 0. It exits 1 on an unhandled error, such as a
+// rejection no test awaited or a worker that died; the report leaves that
+// out (its success counts failed tests and suites only), and the JSON
+// reporter prints nothing about it. `npx vitest run` fails there, so the
+// baseline does too (L-49).
+//
 // The rule is NOT the classifier's in vitest-json.ts, which falls through
 // to GREEN — the two differ on purpose, and case 106 stubs that file, so
 // nothing here may import it.
@@ -253,17 +259,26 @@ function stepped(step: BaselineStep, onStep: OnStep | undefined, run: () => Colo
   return c;
 }
 
+/** The `[fleet]` line test.log ends with when only the exit status is not
+ *  0: the report counts every test as run and none as failed, and vitest
+ *  printed nothing about why. */
+function statusNote(status: number): string {
+  return `[fleet] the test command exited ${status}, but its JSON report counts every test as run and none as failed. The report leaves out unhandled errors, and the JSON reporter prints none: run the suite without --reporter json to see them (L-49).`;
+}
+
 /** The suite with the JSON reporter, the raw file removed first so a stale
- *  one cannot stand in for a run that wrote nothing; the JSON text back, or
- *  undefined when the runner wrote none. The log ends with unrunNote's line
- *  when there is one. */
-function runVitestJson(wt: string, vitestCmd: string, rawJson: string, logFile: string): string | undefined {
+ *  one cannot stand in for a run that wrote nothing. Its colour — the
+ *  report's (baselineColour) and an exit status of 0 — and the JSON text,
+ *  or undefined when the runner wrote none. The log ends with unrunNote's
+ *  line, or with statusNote's when the status is the only reason for RED. */
+function runVitestJson(wt: string, vitestCmd: string, rawJson: string, logFile: string): { colour: Colour; text: string | undefined } {
   rmSync(rawJson, { force: true });
-  runBashTo(`${vitestCmd} --reporter json --outputFile '${rawJson}'`, { cwd: wt, logFile });
+  const status = runBashTo(`${vitestCmd} --reporter json --outputFile '${rawJson}'`, { cwd: wt, logFile });
   const text = existsSync(rawJson) ? readFileSync(rawJson, 'utf8') : undefined;
-  const note = unrunNote(text);
+  const fromReport = baselineColour(text);
+  const note = unrunNote(text) ?? (fromReport === 'GREEN' && status !== 0 ? statusNote(status) : undefined);
   if (note !== undefined) appendFileSync(logFile, `\n${note}\n`);
-  return text;
+  return { colour: fromReport === 'GREEN' && status === 0 ? 'GREEN' : 'RED', text };
 }
 
 export function runBaseline(i: BaselineInput): Baseline {
@@ -271,9 +286,9 @@ export function runBaseline(i: BaselineInput): Baseline {
   mkdirSync(ev, { recursive: true });
   writeFileSync(join(ev, 'commands.json'), `${JSON.stringify(baselineCommands(i), null, 2)}\n`);
   const test = stepped('test', i.onStep, () => {
-    const text = runVitestJson(i.wt, i.vitestCmd, i.rawJson, join(ev, 'test.log'));
-    writeFileSync(join(ev, 'test.summary.json'), summary(text));
-    return baselineColour(text);
+    const r = runVitestJson(i.wt, i.vitestCmd, i.rawJson, join(ev, 'test.log'));
+    writeFileSync(join(ev, 'test.summary.json'), summary(r.text));
+    return r.colour;
   });
   const build = stepped('build', i.onStep, () => tailed(i.buildCmd, i.wt, join(ev, 'build.log')));
   const lint = stepped('lint', i.onStep, () => tailed(i.lintCmd, i.wt, join(ev, 'lint.log')));
@@ -303,7 +318,7 @@ export interface MergeBaselineInput {
 }
 
 export function runMergeBaseline(i: MergeBaselineInput): Baseline {
-  const test = stepped('test', i.onStep, () => baselineColour(runVitestJson(i.wt, i.vitestCmd, i.rawJson, i.testLog)));
+  const test = stepped('test', i.onStep, () => runVitestJson(i.wt, i.vitestCmd, i.rawJson, i.testLog).colour);
   const build = stepped('build', i.onStep, (): Colour => (runBashTo(i.buildCmd, { cwd: i.wt, logFile: i.buildLog }) === 0 ? 'GREEN' : 'RED'));
   const lint = stepped('lint', i.onStep, (): Colour => (runBashTo(i.lintCmd, { cwd: i.wt, logFile: i.lintLog }) === 0 ? 'GREEN' : 'RED'));
   const e2eCmd = i.e2eCmd;

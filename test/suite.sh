@@ -3609,7 +3609,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_193_effort case_194_no_user_settings case_195_builder_budget
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
        case_198_writer_security_as_allowlist case_199_dashboard_planned
-       case_200_baseline_unrun_tests)
+       case_200_baseline_unrun_tests case_201_baseline_vitest_status)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6210,6 +6210,17 @@ case_200_baseline_unrun_tests() {
   assert_grep 'baseline: test GREEN' "$REPO/.review/$STORY.md" "machine block records a green test run"
   assert_file "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log kept"
   assert_not_grep '^\[fleet\]' "$REPO/.review/$STORY/round-1/baseline/test.log" "and it has no note"
+}
+
+# vitest exits 1 on an unhandled error, such as a rejection no test awaited
+# or a test worker that died. Its JSON report leaves that out: every test
+# passed, success=true. With --reporter json it prints nothing about it
+# either (vitest 3.2.7 and 5.1.0, probed 11 Dec 2026). `npx vitest run`
+# fails on that tree, so the baseline fails too, and test.log says why
+# (L-49). Red while the test step ignores vitest's exit status.
+case_201_baseline_vitest_status() {
+  baseline_case c201 "201 vitest exits 1 with every test passed: baseline test RED" 'baseline: test RED' FAKE_VITEST=unhandled
+  assert_grep '^\[fleet\] the test command exited 1' "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log says why"
 }
 
 for c in "${CASES[@]}"; do
