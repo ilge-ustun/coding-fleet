@@ -15,6 +15,8 @@
 //                  a scope declaration that outranks Out of scope.
 //   baseline ACs   the harness runs test/build/lint unconditionally, so an AC
 //                  asserting them is noise that cannot fail independently.
+//   AC count       six at most. With opus, a story of seven or more took 5.8
+//                  rounds and $14.63 to land; of three or four, 1.1 and $3.6.
 //   base, model    a base is the integration branch or epic/*; a model is
 //                  one of the live aliases, never a pinned id.
 //
@@ -36,6 +38,10 @@ const GRN = '\x1b[32m';
 const RST = '\x1b[0m';
 
 // ── acceptance criteria ──────────────────────────────────────────────────────
+
+/** A story's ceiling (case 191): with opus, seven or more ACs cost 5.8
+ *  rounds a landed story (14 stories, 20 Sep – 10 Dec), six cost 2.0. */
+export const MAX_ACS = 6;
 
 /** Unique AC ids, in numeric order (`sort -u -V`). */
 export function extractAcs(text: string): string[] {
@@ -228,6 +234,7 @@ export function lintStory(cfg: RepoConfig, o: LintStoryOptions): number {
   } else {
     const gap = firstAcGap(acs);
     if (gap !== undefined) warn(`acceptance criteria are not contiguous from AC1 (found ${gap} where AC${acs.indexOf(gap) + 1} was expected)`);
+    if (acs.length > MAX_ACS) err(`${acs.length} acceptance criteria — ${MAX_ACS} at most: split the story, the part that stands alone first and the rest under Out of scope as the next story`);
   }
 
   const headings = acHeadingLines(text);

@@ -121,6 +121,8 @@ promoted it. Do not start a launcher.
 
 A story with five criteria over a whole file took eight rounds; two bounded
 criteria passed first time. If the draft is wide, split it: ids are cheap.
+Six criteria at most — `fleet lint-story` refuses a seventh (case 191): with
+opus, a story of seven or more took 5.8 rounds and $14.63 to land.
 If the writer says the request is already true on the base, believe the
 Evidence, check it, and tell the human the story is not needed — that is a
 result, not a failure.

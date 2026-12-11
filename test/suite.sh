@@ -3599,7 +3599,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_184_dashboard_machine
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
-       case_189_no_address case_190_builder_tools)
+       case_189_no_address case_190_builder_tools case_191_lint_story_size)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -5938,6 +5938,30 @@ case_190_builder_tools() {
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=limit FAKE_CLAUDE_REVIEWER=PASS
   assert_eq "$(calls claude-review)" 1 "Claude reviewed"
   assert_eq "$(arg_after --tools "$TRACE/claude-review-args-1")" "Read,Write,Edit,Grep,Glob,Bash" "the reviewer's argv"
+}
+
+# 11 Dec 2026. What a landed story cost, by its acceptance criteria (the
+# builder.json of every round, 20 Sep – 10 Dec, 219 stories): with opus, 1.1
+# rounds and $3.6 at three or four, 2.0 and $6.41 at six, 5.8 and $14.63 at
+# seven or more. Those 14 stories were a third of the builders' spend; one
+# took 14 rounds. The writer's prompt said "keep it narrow" and 22 drafts
+# had seven or more. So a seventh AC is a lint error: split the story.
+# Red while lint-story does not count the ACs.
+case_191_lint_story_size() {
+  CASE="191 lint: six acceptance criteria at most"; fixture c191
+  local d="$FX/lint" out rc
+  mkdir -p "$d"
+  lint_acs() {                        # lint_acs <n> → out rc, for a story with ACs 1..n
+    { printf -- '---\nstatus: ready\nround: 0\nscope_deny: src/x/*\n---\n# Story: %s criteria\n## Acceptance criteria\n' "$1"
+      for ((i = 1; i <= $1; i++)); do printf '**AC%d — bounded claim %d.** Goes red when removed.\n' "$i" "$i"; done
+      printf '## Known weakness\nNone.\n## Out of scope\n- nothing\n'; } > "$d/acs-$1.md"
+    out="$( cd "$FX" && bash "$FLEET/fleet" lint-story t "$d/acs-$1.md" 2>&1 )"; rc=$?
+  }
+  lint_acs 6; assert_eq "$rc" 0 "six pass"
+  assert_not_contains "$out" "split" "with nothing said about size"
+  lint_acs 7; assert_eq "$rc" 1 "a seventh is an error"
+  assert_contains "$out" "7 acceptance criteria" "it counts them"
+  assert_contains "$out" "split the story" "and says what to do"
 }
 
 for c in "${CASES[@]}"; do

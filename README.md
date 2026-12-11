@@ -75,7 +75,7 @@ machine share the work, and a human takes the decisions that ship.
 
 ```
 intent ──fleet write-story──▶ .stories/<id>.md (draft)
-       ──fleet lint-story───▶ cited paths exist on the base, ACs are **ACn headed, base: is legal
+       ──fleet lint-story───▶ cited paths exist on the base, ACs are **ACn headed (six at most), base: is legal
        ──the coordinator────▶ reads the draft, edits by hand, lints again, commits
        ──a human────────────▶ status: ready   (at a terminal, or /promote from the phone)
        ──the queue──────────▶ fleet launch: worktree from origin/<base>; builder; baseline (a RED one
@@ -424,7 +424,7 @@ it from anywhere; it finds its tree through the link.
 | `fleet dashboard serve [--port N]` · `bundle` | | the read-only dashboard on a loopback port (4300 when absent) · its data as one JSON document ([The dashboard](#the-dashboard)) |
 | `fleet mcp` | | the read-only MCP server on stdin and stdout, for an agent session ([The MCP server](#the-mcp-server)) |
 | `fleet write-story <repo> <id> "<intent>" [--base epic/<name>]` | | intent → draft story, linted |
-| `fleet lint-story <repo> <id> [--strict]` | | citations against the story's base, AC headings, legal base |
+| `fleet lint-story <repo> <id> [--strict]` | | citations against the story's base, AC headings, six ACs at most, legal base |
 | `fleet new-epic <repo> <name>` | | `origin/epic/<name>`, cut from the integration branch |
 | `fleet promote <repo> <id> [--by <who>]` | `/promote <repo> <id>` | into the queue: `status: ready`, one commit, a push, and a drain started. `--by` names who promoted it (`fleet promote` when absent). A status edited by hand waits for the timer or `/run` |
 | `fleet run-queue <repo>` · `--all` | `/run` | drain the queue now instead of at the next timer |
