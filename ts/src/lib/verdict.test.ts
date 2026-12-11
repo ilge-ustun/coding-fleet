@@ -34,7 +34,7 @@ const green: VerdictInput = {
 
 describe('computeVerdict — the rule', () => {
   it('everything green, reviewer PASS → PASS, no reasons', () => {
-    expect(computeVerdict(green)).toEqual({ model: 'PASS', computed: 'PASS', reasons: [] });
+    expect(computeVerdict(green)).toEqual({ model: 'PASS', computed: 'PASS', reasons: [], unbacked: false });
   });
   it.each([
     [{ baseline: { test: 'RED', build: 'GREEN', lint: 'GREEN' } }, 'baseline test RED'],
@@ -81,10 +81,31 @@ describe('computeVerdict — the rule', () => {
   });
   it.each(['FAIL', 'SPEC', 'UNPARSEABLE'] as const)('%s from the reviewer passes through with the reasons attached', (v) => {
     const r = computeVerdict({ ...green, mutRows: [{ ac: 'AC1', cls: 'GREEN', slug: 'marker' }], reviewerText: v === 'UNPARSEABLE' ? 'nothing' : `VERDICT: ${v}` });
-    expect(r).toEqual({ model: v, computed: v, reasons: ['AC1 marker GREEN'] });
+    expect(r).toEqual({ model: v, computed: v, reasons: ['AC1 marker GREEN'], unbacked: false });
   });
   it('the veto is the only way the machine changes a verdict: never PASS from anything else', () => {
-    expect(computeVerdict({ ...green, reviewerText: 'VERDICT: FAIL' })).toEqual({ model: 'FAIL', computed: 'FAIL', reasons: [] });
+    expect(computeVerdict({ ...green, reviewerText: 'VERDICT: FAIL' })).toMatchObject({ model: 'FAIL', computed: 'FAIL' });
+  });
+});
+
+describe('a reviewer FAIL with no evidence the harness ran', () => {
+  it('every check green: still FAIL, the reason says so, and it is unbacked', () => {
+    expect(computeVerdict({ ...green, reviewerText: 'VERDICT: FAIL' }))
+      .toEqual({ model: 'FAIL', computed: 'FAIL', reasons: ['reviewer FAIL without evidence'], unbacked: true });
+  });
+  it.each([
+    [{ baseline: { test: 'RED', build: 'GREEN', lint: 'GREEN' } }, 'baseline test RED'],
+    [{ scope: 'VIOLATION', scopeHits: ['src/a.ts'] }, 'scope VIOLATION: src/a.ts '],
+    [{ acIds: ['AC1', 'AC2'] }, 'AC2 has no mutation'],
+    [{ mutRows: [{ ac: 'AC1', cls: 'GREEN', slug: 'marker' }] }, 'AC1 marker GREEN'],
+    [{ probeRows: [{ name: 'p.test.ts', cls: 'RED' }] }, 'probe p.test.ts RED'],
+  ] as const)('%j backs it: the reason %j alone, not unbacked', (patch, reason) => {
+    const r = computeVerdict({ ...green, ...patch, reviewerText: 'VERDICT: FAIL' } as VerdictInput);
+    expect(r).toEqual({ model: 'FAIL', computed: 'FAIL', reasons: [reason], unbacked: false });
+  });
+  it.each(['PASS', 'SPEC', 'UNPARSEABLE'] as const)('%s with every check green is not a FAIL without evidence', (v) => {
+    const r = computeVerdict({ ...green, reviewerText: v === 'UNPARSEABLE' ? 'nothing' : `VERDICT: ${v}` });
+    expect(r).toEqual({ model: v, computed: v, reasons: [], unbacked: false });
   });
 });
 

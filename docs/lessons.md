@@ -986,3 +986,35 @@ worktree is gone (`ts/src/lib/buildcache.ts`), after the reap and after
 each story.
 
 **Enforced by:** `case_178_drain_prunes_the_build_cache`.
+
+## Found by gas 032 — a story the reviewer would not let go (11 Dec)
+
+### L-47 — a FAIL that only the reviewer's prose held kept a right story in rounds
+
+gas 032 (the admin answers a member from the app) went to round 8 on 11
+Dec with its code right since round 4. Each round the reviewer found
+another place the tests did not look — Z4 catching its error through
+`try/catch` instead of `toThrow`, the limit written `4_096`, the WhatsApp
+URL moved into another file, a redraw of a pane no longer on the screen,
+A21 not counting requests — and said FAIL. Every mutation it handed over
+was RED, no probe was RED, the baseline was green: the computed FAIL had
+no reason but the reviewer's line. In rounds 5 and 7 it kept the surviving
+mutation out of the harness and failed the story anyway. The coordinator
+narrowed the story twice; the reviewer found the next gap inside the
+narrowed rows. Across gas, 49 rounds had failed this way by 11 Dec: 43 for
+an assertion missing in code the reviewer itself called right, 5 for tests
+or code beyond the story's rows, none for a defect a user would see —
+those came as RED probes (39 rounds).
+
+**Lesson:** an adversary free to choose any change always finds one the
+suite misses, so "the instrument is absent" has no end unless a finding is
+defined. And a veto the harness cannot run is prose again (L-15), the one
+input the verdict was built not to trust.
+
+**Prevention:** a reviewer FAIL with every check green is computed
+`FAIL — reviewer FAIL without evidence` and stops the story at
+`needs_human` after that round, as SPEC does (`ts/src/lib/verdict.ts`,
+`ts/src/launch.ts`). It stays a FAIL: the machine grants nothing.
+
+**Enforced by:** `case_196_fail_without_evidence`; the rule by
+`verdict.test.ts`.

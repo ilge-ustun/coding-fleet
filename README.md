@@ -223,6 +223,12 @@ final        := SPEC  if the reviewer said SPEC
              |  FAIL  otherwise — every failing condition is on the `computed:` line
 ```
 
+A FAIL goes back to the builder only with evidence the harness ran. When the
+reviewer says FAIL and `machine_pass` holds, the reason reads `reviewer FAIL
+without evidence` and the story stops at `needs_human` after that round: a
+human reads the review and chooses `REVIEW_ONLY`, a story edit, or another
+round (L-47).
+
 #### Mutations
 
 A mutation is `ACn-<slug>.patch` (a `git diff`) with a `.test` (vitest
@@ -248,6 +254,7 @@ once and stands for every later patch that names it; its `-pre.log` in
 | `ACn has no mutation` | no patch for that criterion at all | the reviewer, or a criterion nothing can instrument |
 | `probe <name> RED` | the reviewer's edge case fails on the head | the builder; the probe is committed and becomes the instrument |
 | `scope VIOLATION <paths>` | the builder changed a path the story denies | the builder — or the story, if the deny was wrong |
+| `reviewer FAIL without evidence` | the reviewer said FAIL and every check the harness ran is green; the rounds end | a human: read the review |
 
 #### Probes, SPEC, UNPARSEABLE, UNAVAILABLE
 

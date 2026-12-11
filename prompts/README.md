@@ -85,6 +85,11 @@ final        := the reviewer's word, except that PASS becomes FAIL when
                 whatever the verdict.
 ```
 
+A reviewer FAIL while machine_pass is true rests on its prose alone. It
+stays FAIL, with `reviewer FAIL without evidence` as its one reason, and it
+ends the rounds at `needs_human`, as SPEC does: another builder round cannot
+meet a standard only the reviewer holds (L-47).
+
 **The machine can veto, never grant.** Nothing becomes PASS that the reviewer
 did not call PASS; a reviewer PASS becomes FAIL when the machine disagrees.
 

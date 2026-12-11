@@ -11,6 +11,11 @@
 //              absent or the mutation is wrong, and either needs a human
 //   probes     no probe RED — a probe is the inverse of a mutation
 //
+// A reviewer FAIL that none of these backs rests on its prose alone. It
+// stays a FAIL — the machine grants nothing — with that said as its reason,
+// and `unbacked` tells the launcher not to spend another builder round on a
+// standard only the reviewer holds (gas 032, rounds 4-7; suite case 196).
+//
 // This file holds the rule and nothing else, so a test can replace it
 // (suite case 108) and prove the launcher's verdict comes from here.
 import type { Baseline, MutRow, ProbeRow, Verdict } from './types.ts';
@@ -35,7 +40,11 @@ export interface VerdictResult {
   computed: Verdict;
   /** Each without its trailing "; " — the renderer adds it. */
   reasons: string[];
+  /** The reviewer said FAIL and no check the harness ran gave a reason. */
+  unbacked: boolean;
 }
+
+const UNBACKED_REASON = 'reviewer FAIL without evidence';
 
 const LINE: readonly [Verdict, RegExp][] = [
   ['PASS', /^VERDICT: PASS[ \t\r\f\v]*$/],
@@ -73,5 +82,7 @@ export function computeVerdict(i: VerdictInput): VerdictResult {
     if (p.cls === 'RED') reasons.push(`probe ${p.name} RED`);
   }
   const computed: Verdict = model === 'PASS' && reasons.length > 0 ? 'FAIL' : model;
-  return { model, computed, reasons };
+  const unbacked = model === 'FAIL' && reasons.length === 0;
+  if (unbacked) reasons.push(UNBACKED_REASON);
+  return { model, computed, reasons, unbacked };
 }
