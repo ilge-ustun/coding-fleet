@@ -195,6 +195,15 @@ deploys — belongs to that target, not here.
     test binary that died before its result, is RED. A compile error, no
     match or only ignored tests is NO_TESTS. A Rust probe lands in
     `CARGO_PROBE_DIR` as its own test target.
+  - Open: the vitest adapter reads a test worker that died as GREEN. The
+    dead worker's tests are counted, none as failed, and vitest says
+    success (L-49). The baseline reads that as RED since 11 Dec; the
+    adapter does not. For a mutation it is a false survivor, so a FAIL. For
+    a probe it is worse: a probe that kills its worker is not RED, so it
+    vetoes nothing. A pre-run that died reads GREEN, so it is not PRE_RED,
+    and it stands for its selector at that HEAD (L-39). The cargo adapter
+    already reads a test binary that died as RED. The rule is one decision
+    in `vitest-json.ts` (its header), with its own cases.
   - Open: vitest is still required, because `VITEST_CMD` is the baseline's
     test step. A target with no JavaScript tests cannot list cargo alone.
     `cargo test` still runs in the baseline only through `BUILD_CMD`.

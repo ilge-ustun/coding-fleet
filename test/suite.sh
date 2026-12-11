@@ -3608,7 +3608,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
        case_193_effort case_194_no_user_settings case_195_builder_budget
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
-       case_198_writer_security_as_allowlist case_199_dashboard_planned)
+       case_198_writer_security_as_allowlist case_199_dashboard_planned
+       case_200_baseline_unrun_tests)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6188,6 +6189,27 @@ EOF
   assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned[0].items[0].detail')" "$(printf 'Its detail, line one;\n- a nested point.')" "an item's details, the indent off"
   assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned[1].items[0].title')" "A1: one more." "the second group's item"
   assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned | tostring | contains("not yet a story")')" false "the text before the first group is not shown"
+}
+
+# 11 Dec 2026, gas 051 round 1: a vitest worker died ("double free or
+# corruption") and its file's 14 tests did not run. vitest's JSON report
+# still said success, with no test failed, so the baseline was GREEN and the
+# story passed. Now the tests that passed, were skipped or are todo must add
+# up to the tests counted (L-49). The fake exits 1, as vitest does; 200a
+# drops that status, so it is about the counts alone. 200b: a skipped and a
+# todo test are not tests that did not run. Red while baselineColour reads
+# only numTotalTests and numFailedTests (200a), or counts only the tests
+# that passed (200b).
+case_200_baseline_unrun_tests() {
+  baseline_case c200a "200a a test worker that died, its exit status dropped: baseline test RED" 'baseline: test RED' \
+    FAKE_VITEST=crash VITEST_CMD='status_dropped() { vitest "$@" || true; }; status_dropped'
+  assert_grep '^\[fleet\] 2 of 4 tests did not run' "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log says why"
+
+  CASE="200b a skipped and a todo test: baseline test GREEN"; fixture c200b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 FAKE_VITEST=skips
+  assert_grep 'baseline: test GREEN' "$REPO/.review/$STORY.md" "machine block records a green test run"
+  assert_file "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log kept"
+  assert_not_grep '^\[fleet\]' "$REPO/.review/$STORY/round-1/baseline/test.log" "and it has no note"
 }
 
 for c in "${CASES[@]}"; do

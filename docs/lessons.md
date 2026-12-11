@@ -1052,3 +1052,29 @@ story of its own rather than as a criterion paired with every scenario.
 **Enforced by:** `case_198_writer_security_as_allowlist` (a text check of
 the rendered writer prompt).
 
+## Found by gas 051 — a baseline that counted only failures (11 Dec)
+
+### L-49 — a test worker died, its tests never ran, and the baseline was GREEN
+
+**What happened:** gas-whatsapp-flow 051, round 1 (11 Dec 2026). A vitest
+worker died with `double free or corruption (!prev)` in one test file.
+The file's 14 tests did not run. vitest's JSON report still counted them
+in `numTotalTests` (6301), and in no other count: 6287 passed, none
+failed, none skipped, none todo, and `success: true`. The baseline rule
+was `numTotalTests > 0 and numFailedTests == 0`, so the test step was
+GREEN and the story passed. `npx vitest run` exits 1 on the same tree.
+
+**Lesson:** "no test failed" is not "every test passed". A report can
+count a test it never ran. Count what ran, not only what failed: the
+tests that passed, were skipped or are todo must add up to the total.
+
+**Prevention:** by construction. `baselineColour` (`ts/src/lib/baseline.ts`)
+requires `numPassedTests + numPendingTests + numTodoTests >=
+numTotalTests`; vitest counts `it.skip` in `numPendingTests` and `it.todo`
+in `numTodoTests`, so a suite with them stays GREEN. When tests did not
+run, `test.log` ends with a `[fleet]` line that says how many. The
+mutation classifier (`ts/src/lib/vitest-json.ts`) still reads a dead
+worker as GREEN; that gap is open in `docs/operations.md`.
+
+**Enforced by:** `case_200_baseline_unrun_tests`; the rule by
+`baseline.test.ts`.

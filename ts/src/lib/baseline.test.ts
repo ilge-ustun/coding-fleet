@@ -2,33 +2,66 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { E2E_TIMEOUT_DEFAULT, FIX_TAIL_LINES, baselineColour, baselineCommands, baselineForBuilder, baselineForReviewer, redSteps, runBaseline, runMergeBaseline } from './baseline.ts';
+import { E2E_TIMEOUT_DEFAULT, FIX_TAIL_LINES, baselineColour, baselineCommands, baselineForBuilder, baselineForReviewer, redSteps, runBaseline, runMergeBaseline, unrunNote } from './baseline.ts';
 import { readdirSync, realpathSync } from 'node:fs';
 
 // The harness runs the suite, the build and the lint in the clean reviewer
 // tree, before the reviewer is asked anything.
 const FAKE_VITEST = resolve(import.meta.dirname, '../../../test/fakes/vitest');
 
-// The rule: `jq -e '.numTotalTests > 0 and .numFailedTests == 0'` — anything
-// jq cannot read or that lacks a count is RED. Not the classifier's rule
-// (vitest-json.ts falls through to GREEN); the two are different on purpose.
+// The rule: jq -e '.numTotalTests > 0 and .numFailedTests == 0 and
+// (.numPassedTests + .numPendingTests + .numTodoTests | numbers) >=
+// .numTotalTests' — anything jq cannot read, that lacks a count, or that
+// counts tests that did not run is RED. Each row's colour is jq 1.7's
+// (checked). Not the classifier's rule (vitest-json.ts falls through to
+// GREEN); the two are different on purpose.
 describe('baselineColour', () => {
   it.each([
     [undefined, 'RED', 'no file'],
     ['', 'RED', 'empty file'],
     ['not json', 'RED', 'unparseable'],
     ['{}', 'RED', 'no counts (null > 0 is false)'],
-    ['{"numTotalTests":0,"numFailedTests":0}', 'RED', 'zero tests ran (L-08)'],
-    ['{"numTotalTests":2,"numFailedTests":1}', 'RED', 'a failure'],
-    ['{"numTotalTests":2,"numFailedTests":0}', 'GREEN', 'green'],
-    ['{"numTotalTests":"2","numFailedTests":0}', 'GREEN', 'jq orders a string above every number, so "2" > 0 (checked)'],
-    ['{"numTotalTests":[2],"numFailedTests":0}', 'GREEN', 'and an array too'],
-    ['{"numTotalTests":true,"numFailedTests":0}', 'RED', 'a boolean sorts below numbers'],
-    ['{"numTotalTests":2,"numFailedTests":"0"}', 'RED', '"0" == 0 is false in jq'],
-    ['{"numTotalTests":2}', 'RED', 'numFailedTests missing: null == 0 is false'],
+    ['{"numTotalTests":0,"numPassedTests":0,"numFailedTests":0}', 'RED', 'zero tests ran (L-08)'],
+    ['{"numTotalTests":2,"numPassedTests":1,"numFailedTests":1}', 'RED', 'a failure'],
+    ['{"numTotalTests":2,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0}', 'GREEN', 'green'],
+    ['{"numTotalTests":2,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0}', 'GREEN', 'no numTodoTests: null is the identity of +'],
+    ['{"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":1,"numTodoTests":1}', 'GREEN', 'a skipped and a todo test ran, as far as the rule goes'],
+    ['{"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true}', 'RED', 'a worker that died: two tests in no count but the total (L-49)'],
+    ['{"numTotalTests":6301,"numPassedTests":6287,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true}', 'RED', 'gas 051 round 1, 14 tests unrun (L-49)'],
+    ['{"numTotalTests":2,"numPassedTests":3,"numFailedTests":0}', 'GREEN', 'more than the total is still >='],
+    ['{"numTotalTests":2,"numFailedTests":0}', 'RED', 'no passed, skipped or todo count: null + null + null is no number'],
+    ['{"numTotalTests":"2","numPassedTests":2,"numFailedTests":0}', 'RED', 'in jq a number is never >= a string'],
+    ['{"numTotalTests":[2],"numPassedTests":2,"numFailedTests":0}', 'RED', 'nor an array'],
+    ['{"numTotalTests":true,"numPassedTests":2,"numFailedTests":0}', 'RED', 'a boolean sorts below numbers, so it is not > 0'],
+    ['{"numTotalTests":2,"numPassedTests":2,"numFailedTests":"0"}', 'RED', '"0" == 0 is false in jq'],
+    ['{"numTotalTests":2,"numPassedTests":2}', 'RED', 'numFailedTests missing: null == 0 is false'],
+    ['{"numTotalTests":2,"numPassedTests":"2","numFailedTests":0}', 'RED', 'a string sum is dropped by numbers'],
+    ['{"numTotalTests":2,"numPassedTests":1,"numPendingTests":"1","numFailedTests":0}', 'RED', 'a number plus a string is an error'],
+    ['{"numTotalTests":2,"numPassedTests":true,"numFailedTests":0}', 'RED', 'true + null is true, no number'],
     ['[2]', 'RED', 'not an object'],
   ] as const)('%j → %s (%s)', (text, expected, _why) => {
     expect(baselineColour(text)).toBe(expected);
+  });
+});
+
+// What test.log says when the report counts tests that did not run: vitest
+// itself prints nothing about them.
+describe('unrunNote', () => {
+  it('names how many of the counted tests did not run', () => {
+    expect(unrunNote('{"numTotalTests":6301,"numPassedTests":6287,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0}'))
+      .toBe("[fleet] 14 of 6301 tests did not run: vitest counted them, but not as passed, failed, skipped or todo. A test worker that dies leaves its file's tests so (L-49).");
+    expect(unrunNote('{"numTotalTests":3,"numPassedTests":1,"numFailedTests":1}')).toMatch(/^\[fleet\] 1 of 3 tests did not run/);
+  });
+  it.each([
+    [undefined, 'no file'],
+    ['not json', 'unparseable'],
+    ['{"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":1,"numTodoTests":1}', 'they add up'],
+    ['{"numTotalTests":2,"numPassedTests":1,"numFailedTests":1}', 'a failure, nothing unrun'],
+    ['{"numTotalTests":0,"numPassedTests":0,"numFailedTests":0}', 'zero tests'],
+    ['{"numTotalTests":2,"numFailedTests":0}', 'no count to add'],
+    ['{"numTotalTests":2,"numPassedTests":1}', 'no failed count'],
+  ] as const)('%j: no note (%s)', (text, _why) => {
+    expect(unrunNote(text)).toBeUndefined();
   });
 });
 
@@ -86,6 +119,20 @@ describe('runBaseline', () => {
     expect(run().test).toBe('RED');
   });
 
+  it('a test worker that died: RED, and test.log ends with the note (L-49)', () => {
+    process.env['FAKE_VITEST'] = 'crash';
+    expect(run().test).toBe('RED');
+    const log = readFileSync(join(ev, 'baseline/test.log'), 'utf8');
+    expect(log).toMatch(/^double free or corruption/);
+    expect(log.trimEnd().split('\n').at(-1)).toMatch(/^\[fleet\] 2 of 4 tests did not run/);
+  });
+
+  it('a skipped and a todo test: GREEN, no note', () => {
+    process.env['FAKE_VITEST'] = 'skips';
+    expect(run().test).toBe('GREEN');
+    expect(readFileSync(join(ev, 'baseline/test.log'), 'utf8')).not.toContain('[fleet]');
+  });
+
   it('a runner that writes no JSON: RED, the error object, a stale raw file removed first', () => {
     writeFileSync(raw, '{"numTotalTests":2,"numFailedTests":0}');
     expect(run({ vitestCmd: 'true' }).test).toBe('RED');
@@ -100,7 +147,7 @@ describe('runBaseline', () => {
     process.env['OUT'] = 'not json';
     expect(run({ vitestCmd: fake }).test).toBe('RED');
     expect(readFileSync(join(ev, 'baseline/test.summary.json'), 'utf8')).toBe('{"error":"vitest JSON is not JSON — see test.log"}\n');
-    process.env['OUT'] = '{"numTotalTests":1,"numFailedTests":0,"testResults":"nope"}';
+    process.env['OUT'] = '{"numTotalTests":1,"numPassedTests":1,"numFailedTests":0,"testResults":"nope"}';
     expect(run({ vitestCmd: fake }).test).toBe('GREEN');
     expect(readFileSync(join(ev, 'baseline/test.summary.json'), 'utf8')).toBe('{"error":"vitest JSON has no testResults — see test.log"}\n');
     delete process.env['OUT'];
@@ -185,6 +232,12 @@ describe('runMergeBaseline', () => {
     writeFileSync(join(runs, '900-merge-baseline.json'), '{"numTotalTests":2,"numFailedTests":0}');
     expect(run({ vitestCmd: 'true' }).test).toBe('RED');
     expect(existsSync(join(runs, '900-merge-baseline.json'))).toBe(false);
+  });
+
+  it('a test worker that died: RED, the note at the end of the test log (L-49)', () => {
+    process.env['FAKE_VITEST'] = 'crash';
+    expect(run().test).toBe('RED');
+    expect(readFileSync(join(runs, '900-merge-test.log'), 'utf8').trimEnd().split('\n').at(-1)).toMatch(/^\[fleet\] 2 of 4 tests did not run/);
   });
 
   it('build and lint: the status is the command\'s, the whole of both streams in the log (no tail — runBaseline keeps 200)', () => {
