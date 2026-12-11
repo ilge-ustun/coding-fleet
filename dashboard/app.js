@@ -487,6 +487,22 @@ function bcard(it, extra = '') {
     ${extra}
   </article>`;
 }
+// What the human asked for that is not yet a story: the target's
+// .fleet/planned.md, as it is now (planned.ts).
+function plannedHTML(name) {
+  const G = REPO(name).planned;
+  const n = G ? G.reduce((k, g) => k + g.items.length, 0) : 0;
+  const head = `<div class="col-h"><span class="eyebrow">Planned</span><span class="caption">not yet a story · <code>.fleet/planned.md</code>${n ? ` · ${n} ${n === 1 ? 'item' : 'items'}` : ''}</span></div>`;
+  if (!M.now) return `<div class="planned">${head}<span class="caption">shown at Now only: the file is read as it is now</span></div>`;
+  if (!G) return `<div class="planned">${head}<span class="caption">This project has no <code>.fleet/planned.md</code>.</span></div>`;
+  if (!G.length) return `<div class="planned">${head}<div class="empty">Nothing planned beyond the stories.</div></div>`;
+  const item = (i) => (i.detail
+    ? `<details class="pitem"><summary>${inlineCode(i.title)}</summary><div class="pdetail">${inlineCode(i.detail)}</div></details>`
+    : `<div class="pitem">${inlineCode(i.title)}</div>`);
+  const group = (g) => `<div class="pgroup">${g.title ? `<h3>${inlineCode(g.title)}</h3>` : ''}${g.note ? `<details class="pnote"><summary>${inlineCode(g.note)}</summary></details>` : ''}${g.items.map(item).join('')}</div>`;
+  return `<div class="planned">${head}<div class="pgroups">${G.map(group).join('')}</div></div>`;
+}
+
 function backlogHTML() {
   let noIntent = 0;
   const sections = D.repos.map(({ name }) => {
@@ -504,7 +520,7 @@ function backlogHTML() {
     const run = B.running.length ? chip('run', `running ${P(name).tag}/${B.running[0].id}`, 'run') : chip('pause', 'nothing runs', 'neutral');
     return `<section class="panel proj ${P(name).cls}" aria-label="${esc(name)} backlog">${projHead(name, `<span class="caption">${total} waiting</span>${run}`)}<div class="proj-b">${total
       ? `<div class="lanes">${lane('Waits for a person', 'blocked · needs human', person)}${lane('Draft', 'written, not promoted', drafts)}${lane('Ready', 'the queue takes the lowest id first', ready)}</div>`
-      : emptyBacklog(name)}</div></section>`;
+      : emptyBacklog(name)}${plannedHTML(name)}</div></section>`;
   });
   const note = noIntent ? `<div class="note">${icon('doc')}<span>${noIntent === 1 ? 'One story here has' : `${noIntent} stories here have`} no recorded intent: written before the event log. Its card shows the story's Symptom in its place. <code>fleet write-story</code> keeps the intent on the writer's start event from now on.</span></div>` : '';
   return `${note}<div class="projects">${sections.join('')}</div>`;

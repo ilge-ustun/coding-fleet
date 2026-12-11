@@ -1,9 +1,10 @@
 // bundle.ts — everything the dashboard shows, read once: for each registered
 // repo its catalog (catalog.ts), its events (the log and its backfill, the
-// journal included), each round's Machine block, and what only the present
-// says — the queue unit and its timer, the launch lock, the test deploy, the
-// pids that still run. `fleet dashboard bundle` prints it; the server
-// (serve.ts) runs that in a child and answers from the result.
+// journal included), each round's Machine block, the intents not yet a story
+// (.fleet/planned.md, planned.ts), and what only the present says — the
+// queue unit and its timer, the launch lock, the test deploy, the pids that
+// still run. `fleet dashboard bundle` prints it; the server (serve.ts) runs
+// that in a child and answers from the result.
 //
 // Read-only: git log and show, the files, systemctl show. It writes nothing
 // and holds no lock. A repo that cannot be read is an error in the bundle,
@@ -18,6 +19,7 @@ import { backfill, combine } from '../events.ts';
 import { statusOf } from '../status.ts';
 import { catalogRepo, machineTexts, type CatalogRepo } from './catalog.ts';
 import type { NowInfo } from './moment.ts';
+import { PLANNED_FILE } from './planned.ts';
 
 export interface Bundle {
   v: 1;
@@ -121,6 +123,7 @@ export function buildBundle(d: BundleDeps): Bundle {
         return { story: read(join(root, '.stories', `${id}.md`)) ?? '', review, blocked: read(join(root, '.blocked', `${id}.md`)) };
       },
       usage: (id, n) => roundUsage(root, id, n),
+      planned: read(join(root, PLANNED_FILE)),
     });
     b.repos.push(repo);
     b.events[name] = events;

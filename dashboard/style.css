@@ -217,6 +217,17 @@ details.machine pre { font-family: var(--font-mono); font-size: 12px; background
 .intent p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
 .clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
+.planned { display: grid; gap: 10px; margin-top: 16px; }
+.pgroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px 18px; align-items: start; }
+.pgroup { display: grid; gap: 6px; min-width: 0; }
+.pgroup h3 { font-size: 14px; }
+.pnote { font-size: 13px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.pnote > summary { cursor: pointer; list-style: none; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pnote > summary::-webkit-details-marker { display: none; }
+.pnote[open] > summary { display: block; }
+.pitem { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); font-size: 13.5px; overflow-wrap: anywhere; }
+details.pitem > summary { cursor: pointer; }
+.pdetail { margin-top: 6px; font-size: 13px; color: var(--ink-2); white-space: pre-line; }
 
 /* epic chronology: one row per story, the clock across */
 .chrono { --lab: 260px; display: grid; min-width: 0; }

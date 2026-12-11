@@ -149,4 +149,10 @@ describe('catalogRepo', () => {
       lands: [{ ts: '2026-10-22T09:00:00.000+02:00', src: 'git', sha: 'beefbeef', into: 'develop' }],
     }]);
   });
+
+  it('carries the planned intents of .fleet/planned.md; no file, null', () => {
+    expect(R.planned).toBeNull();
+    const P = catalogRepo({ name: 'khaita', baseBranch: 'develop', status, events, files, planned: '## Next\n- 141 the next wish\n' });
+    expect(P.planned).toEqual([{ title: 'Next', note: '', items: [{ title: '141 the next wish', detail: '' }] }]);
+  });
 });

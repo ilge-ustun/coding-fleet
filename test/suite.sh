@@ -3608,7 +3608,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
        case_193_effort case_194_no_user_settings case_195_builder_budget
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
-       case_198_writer_security_as_allowlist)
+       case_198_writer_security_as_allowlist case_199_dashboard_planned)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6151,6 +6151,43 @@ case_198_writer_security_as_allowlist() {
   assert_eq "$rc" 0 "the draft is written"
   assert_grep 'Security is an allowlist, never a search' "$TRACE/claude-prompt-1" "the rule"
   assert_grep 'the shared test fake or a lint rule' "$TRACE/claude-prompt-1" "what enforces it"
+}
+
+# The target's .fleet/planned.md — what the human asked for that is not yet
+# a story — reaches the dashboard as groups of items: `## ` a group, `- ` at
+# the start of a line an item, its indented lines the details, a group's
+# other lines its note, the text before the first group not shown. No file,
+# no list: null. Red while the bundle does not read the file.
+case_199_dashboard_planned() {
+  CASE="199 fleet dashboard bundle reads the planned intents in .fleet/planned.md"; fixture c199
+  local out
+  out="$(cd "$FX" && bash "$FLEET/fleet" dashboard bundle 2>"$FX/bundle.err")"
+  assert_eq "$(printf '%s' "$out" | jq -c '.repos[0].planned')" null "no file, no list"
+  cat > "$REPO/.fleet/planned.md" <<'EOF'
+# Planned — t
+
+What the human asked for that is not yet a story.
+
+## Next
+
+After 900.
+
+- 901 app: the first wish.
+  Its detail, line one;
+  - a nested point.
+- 902 bot: the second wish.
+
+## Epic A — later
+- A1: one more.
+EOF
+  git -C "$REPO" add .fleet/planned.md && git -C "$REPO" commit -qm "planned"
+  out="$(cd "$FX" && bash "$FLEET/fleet" dashboard bundle 2>"$FX/bundle.err")"
+  assert_eq "$(printf '%s' "$out" | jq -r '[.repos[0].planned[].title] | join("|")')" "Next|Epic A — later" "the groups, in the file's order"
+  assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned[0].note')" "After 900." "a group's note"
+  assert_eq "$(printf '%s' "$out" | jq -r '[.repos[0].planned[0].items[].title] | join("|")')" "901 app: the first wish.|902 bot: the second wish." "its items' titles"
+  assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned[0].items[0].detail')" "$(printf 'Its detail, line one;\n- a nested point.')" "an item's details, the indent off"
+  assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned[1].items[0].title')" "A1: one more." "the second group's item"
+  assert_eq "$(printf '%s' "$out" | jq -r '.repos[0].planned | tostring | contains("not yet a story")')" false "the text before the first group is not shown"
 }
 
 for c in "${CASES[@]}"; do
