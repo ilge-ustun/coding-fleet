@@ -124,7 +124,31 @@ promoted it. Do not start a launcher.
 A story with five criteria over a whole file took eight rounds; two bounded
 criteria passed first time. If the draft is wide, split it: ids are cheap.
 Six criteria at most — `fleet lint-story` refuses a seventh (case 191): with
-opus, a story of seven or more took 5.8 rounds and $14.63 to land.
+opus, a story of seven or more took 5.8 rounds and $14.63 to land. Aim at
+three or four: they took 1.1 rounds and $3.6; six took 2.0 and $6.41.
+
+How to get there, from gas-whatsapp-flow 030–034 (11 Dec 2026: a nine-AC
+skeleton took nine rounds, a six-AC view three, a four-AC API one):
+
+- **Cut the intent by behaviour, before the writer runs.** One screen or
+  one route per story; the server side and the app side apart; "the list",
+  "one conversation", "the reply" are three stories, not one. Name the
+  next stories under Out of scope in the intent.
+- **Rows inside an AC, not more ACs.** Every exact text, request field,
+  order and count is a row; one AC may hold many rows.
+- **State an ordering rule once, with its rows.** Races (a newer request
+  makes an older answer stale; a 401 always shows the login) get one
+  general rule and an explicit row per order a reviewer could choose, or
+  each round finds one more order.
+- **"As Xn, but …" repeats every assertion of Xn**, or a reviewer finds the
+  one it dropped.
+- **No instrument on the source's spelling or on unreachable state** —
+  a reviewer only notes those now (L-47).
+- **Measure third-party behaviour yourself before promoting** (an Intl
+  date format, whether an EventSource fires on a comment line): two of the
+  030–033 questions came from it.
+- **A draft that comes back with five or six:** move the last ones to the
+  next story before you promote, unless they only pin rows of the others.
 If the writer says the request is already true on the base, believe the
 Evidence, check it, and tell the human the story is not needed — that is a
 result, not a failure.

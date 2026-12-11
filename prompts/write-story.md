@@ -93,10 +93,19 @@ Known weakness as not observed.
   invent an answer. Write the story up to that point and state the open
   question under Evidence, so the human answers it before the story is
   promoted.
-- Keep it narrow: six acceptance criteria at most, and the lint refuses a
-  seventh. With opus, a story of seven or more took 5.8 rounds to land, one
-  of three or four 1.1. If the request needs more, write the part that
-  stands on its own, and name the rest under Out of scope as the next story.
+- Keep it narrow: aim at three or four acceptance criteria; six is the
+  ceiling, and the lint refuses a seventh. With opus, a story of three or
+  four took 1.1 rounds to land, one of six 2.0, one of seven or more 5.8.
+  If the request needs more, write the part that stands on its own, and
+  name the rest under Out of scope as the next story.
+- An AC is one behaviour the user can see or the app sends, stores or
+  writes. Exact texts, request fields, orders and counts are rows inside
+  it, not ACs of their own: rows are cheap, criteria are not.
+- A row written "As Xn, but …" repeats every assertion of Xn, changed only
+  where it says so.
+- Do not make the source's spelling an instrument (a constant's name, a
+  number's spelling, which file holds a line), nor elements the user can
+  no longer reach: a reviewer may only note them (L-47).
 
 Write the file. Do not implement anything, do not touch any other file, and
 do not commit.
