@@ -12,11 +12,14 @@ import { run } from './proc.ts';
 
 export const ALLOWED_TOOLS = 'Read,Write,Edit,Grep,Glob,Bash';
 
-/** Commits and PRs carry the human's name only: no Co-Authored-By, no
- *  Claude-Session link, no "Generated with" line. Passed on the command line
- *  so an unattended run does not depend on ~/.claude/settings.json; the
- *  model stays recorded in the Machine block and the round evidence. */
-export const NO_ATTRIBUTION = '{"attribution":{"commit":"","pr":"","sessionUrl":false}}';
+/** The settings every claude the fleet starts gets on its command line,
+ *  so an unattended run does not depend on ~/.claude/settings.json, which
+ *  it no longer loads (--setting-sources, case 194). Commits and PRs carry
+ *  the human's name only: no Co-Authored-By, no Claude-Session link, no
+ *  "Generated with" line; the model stays recorded in the Machine block and
+ *  the round evidence (case 147). No auto memory: its instructions were
+ *  about 840 tokens of every turn, and no builder wrote one (case 194). */
+export const FLEET_SETTINGS = '{"attribution":{"commit":"","pr":"","sessionUrl":false},"autoMemoryEnabled":false}';
 
 /** The levels `claude --effort` takes (CLI 2.1.337). */
 export const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -41,11 +44,14 @@ export function effortFor(model: string, asked: string): string {
  *  config. --allowedTools approves tools in advance; it hides none, and an
  *  agent in a round needs no server (case 187). So --tools names the same
  *  list: the tools it may use are the only ones it has, and the definitions
- *  of the other nineteen leave every turn's context (case 190). */
+ *  of the other nineteen leave every turn's context (case 190).
+ *  --setting-sources project,local: the target's own settings load, the
+ *  user's never — not the human's permission mode, effort, skills, plugins
+ *  or hooks (case 194). */
 export function builderArgv(o: { model: string; effort?: string; maxTurns: string; allowedTools?: string; resume?: string }): string[] {
   const tools = o.allowedTools ?? ALLOWED_TOOLS;
   const a = ['-p', '--model', o.model, '--effort', effortFor(o.model, o.effort ?? ''), '--max-turns', o.maxTurns, '--allowedTools', tools, '--tools', tools, '--output-format', 'json',
-    '--settings', NO_ATTRIBUTION, '--strict-mcp-config'];
+    '--settings', FLEET_SETTINGS, '--setting-sources', 'project,local', '--strict-mcp-config'];
   return o.resume ? [...a, '--resume', o.resume] : a;
 }
 

@@ -51,10 +51,12 @@ gitconfig, and a harness commit with no identity is fatal, so change the
 `[user]`, never unset it.
 `~/.claude/settings.json` sets `attribution` to
 `{"commit": "", "pr": "", "sessionUrl": false}`; `builderArgv` passes the
-same with `--settings` to every claude the fleet starts. It also passes
+same with `--settings` to every claude the fleet starts, with
+`autoMemoryEnabled: false`, and `--setting-sources project,local`, so none
+of them loads the user's settings (case 194). It also passes
 `--strict-mcp-config` and no `--mcp-config`, so none of them loads an MCP
-server (case 187), and `--tools` set to its `--allowedTools`, so it has no
-tool it may not use (case 190).
+server (case 187), `--tools` set to its `--allowedTools`, so it has no
+tool it may not use (case 190), and `--effort` (case 193).
 
 **Memory, measured:** an interactive Claude Code session is ~530 MB; a Next
 build peaks near 1.4 GB. **Never run a launcher as a child of the session
@@ -438,6 +440,16 @@ deploys — belongs to that target, not here.
   PASS was measured at. `high` for opus is a step down from `xhigh`, not
   measured yet: the builder's start event records the effort, so the next
   epic shows it (case 193).
+- **A claude the fleet starts loads none of its user's settings** (11 Dec
+  2026, the human's call). It loaded `~/.claude/settings.json`: the human's
+  permission mode (`auto`), effort (`xhigh` for opus, above), skills,
+  plugins and their hooks, and the auto memory's instructions, about 840
+  tokens of every turn (7,762 → 6,924 with it off). No builder session on
+  record wrote a memory. So every claude gets `--setting-sources
+  project,local` (the target's own `.claude/settings.json` still loads) and
+  `autoMemoryEnabled: false` in its `--settings` (case 194). Checked with
+  the CLI before: the subscription login still authenticates, Write, Edit
+  and Bash run, a commit has no trailer, and no skill is visible.
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.

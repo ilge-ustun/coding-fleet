@@ -3604,7 +3604,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
        case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
-       case_193_effort)
+       case_193_effort case_194_no_user_settings)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -4162,18 +4162,18 @@ case_146_fallback_reviewer_is_claude() {
 # ~/.claude/settings.json, which `claude doctor` has rewritten before. The
 # models stay recorded where they were: the Machine block and the round
 # evidence. Red while builderArgv passes no --settings.
-NO_ATTRIBUTION='{"attribution":{"commit":"","pr":"","sessionUrl":false}}'
+NO_ATTRIBUTION='{"commit":"","pr":"","sessionUrl":false}'
 case_147_no_attribution() {
   CASE="147a the builder starts with attribution off"; fixture c147a
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
-  assert_eq "$(arg_after --settings "$TRACE/claude-args-1")" "$NO_ATTRIBUTION" "the builder's --settings"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .attribution)" "$NO_ATTRIBUTION" "the builder's --settings"
 
   CASE="147b so does the story writer"; fixture c147b
   git -C "$REPO" push -q origin base:epic/test
   ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
       bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
   assert_eq "$(calls claude)" 1 "the writer ran"
-  assert_eq "$(arg_after --settings "$TRACE/claude-args-1")" "$NO_ATTRIBUTION" "the writer's --settings"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .attribution)" "$NO_ATTRIBUTION" "the writer's --settings"
 }
 
 # L-34. A detached child of the poll is still in fleet-bot.service's cgroup,
@@ -6028,6 +6028,29 @@ case_193_effort() {
       bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
   assert_eq "$(calls claude)" 1 "the writer ran"
   assert_eq "$(arg_after --effort "$TRACE/claude-args-1")" high "on opus: high"
+}
+
+# 11 Dec 2026. A claude the fleet started loaded its user's settings: the
+# human's permission mode (auto), effort (xhigh for opus, case 193), skills,
+# plugins and their hooks, and the auto memory's instructions, about 840
+# tokens of every turn (7,762 → 6,924 with it off, an empty folder, CLI
+# 2.1.337). No builder session on record wrote a memory. So every claude
+# gets --setting-sources project,local — the target's own settings still
+# load, the user's never — and autoMemoryEnabled false in its --settings.
+# Red while builderArgv loads the user's settings.
+case_194_no_user_settings() {
+  CASE="194a the builder loads no user settings and no auto memory"; fixture c194a
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(arg_after --setting-sources "$TRACE/claude-args-1")" "project,local" "the project's and the worktree's only"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .autoMemoryEnabled)" false "no auto memory"
+
+  CASE="194b nor does the story writer"; fixture c194b
+  git -C "$REPO" push -q origin base:epic/test
+  ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+      bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
+  assert_eq "$(calls claude)" 1 "the writer ran"
+  assert_eq "$(arg_after --setting-sources "$TRACE/claude-args-1")" "project,local" "the writer's argv"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .autoMemoryEnabled)" false "the writer's settings"
 }
 
 for c in "${CASES[@]}"; do

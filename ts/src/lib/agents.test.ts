@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  ALLOWED_TOOLS, NO_ATTRIBUTION, builderArgv, effortFor, builderModelUsed, builderUsage, builderSessionId, claudeRefusal, parseBuilderOutput, reviewerArgv, reviewerModelUsed, reviewerMessages, reviewerRefusal, runBuilder, runReviewer,
+  ALLOWED_TOOLS, FLEET_SETTINGS, builderArgv, effortFor, builderModelUsed, builderUsage, builderSessionId, claudeRefusal, parseBuilderOutput, reviewerArgv, reviewerModelUsed, reviewerMessages, reviewerRefusal, runBuilder, runReviewer,
 } from './agents.ts';
 
 const FAKES = resolve(import.meta.dirname, '../../../test/fakes');
@@ -22,19 +22,19 @@ describe('the argv the CLIs get', () => {
   it('builder: claude -p, the model, the turn ceiling, the tools and no other (case 190), JSON out, attribution off (case 147), no MCP server (case 187)', () => {
     expect(builderArgv({ model: 'claude-sonnet-4-6', maxTurns: '60' })).toEqual([
       '-p', '--model', 'claude-sonnet-4-6', '--effort', 'medium', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
-      '--settings', NO_ATTRIBUTION, '--strict-mcp-config',
+      '--settings', FLEET_SETTINGS, '--setting-sources', 'project,local', '--strict-mcp-config',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' })).toEqual(expect.arrayContaining(['--allowedTools', 'Read,Write', '--tools']));
     const a = builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' });
     expect(a[a.indexOf('--tools') + 1]).toBe('Read,Write');
     expect(ALLOWED_TOOLS).toBe('Read,Write,Edit,Grep,Glob,Bash');
-    expect(JSON.parse(NO_ATTRIBUTION)).toEqual({ attribution: { commit: '', pr: '', sessionUrl: false } });
+    expect(JSON.parse(FLEET_SETTINGS)).toEqual({ attribution: { commit: '', pr: '', sessionUrl: false }, autoMemoryEnabled: false });
   });
 
   it('builder resumed: the same argv, then --resume and the session id (a baseline fix, case 155)', () => {
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: 'b1f0c2de-0000-4000-8000-000000000001' })).toEqual([
       '-p', '--model', 'sonnet', '--effort', 'medium', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
-      '--settings', NO_ATTRIBUTION, '--strict-mcp-config', '--resume', 'b1f0c2de-0000-4000-8000-000000000001',
+      '--settings', FLEET_SETTINGS, '--setting-sources', 'project,local', '--strict-mcp-config', '--resume', 'b1f0c2de-0000-4000-8000-000000000001',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: '' })).not.toContain('--resume');
   });
