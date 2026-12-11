@@ -19,12 +19,15 @@
 //   ready         → waiting in the queue
 //   in_progress   → a launcher is working on it right now
 //   blocked       → the agent asked a question; see .blocked/<id>.md
-//   needs_human   → MAX_ROUNDS reviews failed; see .review/<id>.md
+//   needs_human   → MAX_ROUNDS reviews failed, or one failed with no evidence
+//                   the harness ran (lib/verdict.ts); see .review/<id>.md
 //   done          → reviewer said PASS; branch waiting for your merge
 //
 // ROUNDS: on FAIL the builder is re-run with the reviewer's findings in its
 // prompt, then reviewed again. After MAX_ROUNDS failures the story stops at
-// needs_human. A stopped story does NOT stop the queue.
+// needs_human. A reviewer FAIL that no check the harness ran backs stops it
+// there at once: another build cannot meet a standard only the reviewer
+// holds. A stopped story does NOT stop the queue.
 //
 // BASELINE FIXES: within a round, a RED baseline goes back to the builder
 // that wrote the code, in its own session, before the reviewer runs —
@@ -574,6 +577,8 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
     const newFile = `${reviewFile}.new`;
     writeFileSync(newFile, (roundStart > 0 || resumeAtReview) && isFile(reviewFile) ? keepEarlierRounds(readFileSync(reviewFile, 'utf8')) : '');
     let verdict = '';
+    /** The last round's FAIL rested on the reviewer's prose alone. */
+    let unbacked = false;
     let round = roundStart;
     /** .review/<id>.md as it stands: the header naming the last computed
      *  verdict, then every section so far. Written after each judged round,
@@ -1098,6 +1103,7 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
         model: v.model, computed: v.computed, reasons: v.reasons, mutRows, probeRows, builderText: builderBytes, reviewerText: reviewerBytes,
       }));
       verdict = v.computed;
+      unbacked = v.unbacked === true;
       writeReviewFile();
       ev.mark('verdict', { result: v.computed, reviewer: v.model, reason: v.reasons.join(REASON_END), evidence: `.review/${storyId}.md` });
       ev.end(`r${round}`, { result: v.computed });
@@ -1116,6 +1122,11 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
         warn(`round ${round}: SPEC — the story is wrong, not the build`);
         break;
       }
+      // Nor can a FAIL that every check the harness ran contradicts.
+      if (unbacked) {
+        warn(`round ${round}: FAIL with every check the harness ran green — ${v.reasons.join(REASON_END)}`);
+        break;
+      }
       warn(`round ${round}: ${verdict}`);
       if (round < roundCeiling) log('re-running builder with the findings');
     }
@@ -1132,6 +1143,10 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
     } else if (verdict === 'SPEC') {
       setStatus(storyId, 'needs_human');
       warn(`SPEC defect on round ${round} — the story needs rewriting → ${reviewFile}`);
+      warn('this story is stopped. The queue is not.');
+    } else if (unbacked) {
+      setStatus(storyId, 'needs_human');
+      warn(`stopped on round ${round}: the reviewer's FAIL rests on its prose alone; a human reads it → ${reviewFile}`);
       warn('this story is stopped. The queue is not.');
     } else {
       setStatus(storyId, 'needs_human');

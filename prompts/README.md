@@ -85,6 +85,11 @@ final        := the reviewer's word, except that PASS becomes FAIL when
                 whatever the verdict.
 ```
 
+A reviewer FAIL while machine_pass is true rests on its prose alone. It
+stays FAIL, with `reviewer FAIL without evidence` as its one reason, and it
+ends the rounds at `needs_human`, as SPEC does: another builder round cannot
+meet a standard only the reviewer holds (L-47).
+
 **The machine can veto, never grant.** Nothing becomes PASS that the reviewer
 did not call PASS; a reviewer PASS becomes FAIL when the machine disagrees.
 
@@ -123,6 +128,10 @@ in its checkout: `ACn-<slug>.patch` plus one of `ACn-<slug>.test` (a vitest
 selector, one line) or `ACn-<slug>.cmd` (a command, one line). The harness
 applies, runs, classifies and restores; the reviewer must leave the tree
 otherwise clean or the run stops at `needs_human`. See `review.md`.
+A FAIL rests on that evidence; a gap that is not a finding — no plausible
+change a user would see, or the app would send, store or write
+differently — goes in the prose under `Notes` and does not decide the
+verdict (L-47).
 
 Mutation classes: `RED` (a real failure: `numFailedTests > 0`, or non-zero
 exit for `.cmd`), `GREEN` (survived — the instrument is absent for that

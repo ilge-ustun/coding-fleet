@@ -47,6 +47,7 @@ mutations:  ACn  CLASS  slug        probes:  CLASS  name
 | `ACn <slug> NO_TESTS` | the mutation broke compilation | the mutation is wrong, not the test (L-08) |
 | `ACn has no mutation` | no patch for that AC at all | the reviewer — or the AC cannot be instrumented: a story defect |
 | `probe <name> RED` | the reviewer's edge case fails on the head | the builder; the probe is committed and becomes the instrument |
+| `reviewer FAIL without evidence` | the reviewer said FAIL and every check the harness ran is green; the story stopped after that round | a human — see the decision tree |
 
 `prompts/README.md` is the contract; `ts/src/classifier.ts` is the classifier
 (`fleet check-mutation` runs it by hand).
@@ -75,6 +76,16 @@ mutations:  ACn  CLASS  slug        probes:  CLASS  name
     this story, `fleet lint-story` caps it at six (case 191), and write each
     AC that keeps failing as a story of its own, with what the reviews
     found in its Evidence.
+- **`reviewer FAIL without evidence`** (the story at `needs_human`, maybe
+  before the ceiling). The reviewer's FAIL rests on its prose: every
+  mutation RED, no probe RED, baseline green, scope clean. Read its
+  findings. A gap no user would see — the source's spelling, a file moved,
+  an element no longer on screen, an assertion missing for behaviour the
+  code has — is a note: re-review the head with `REVIEW_ONLY=1`, no
+  builder. A defect a user would see that the reviewer could not turn into
+  a probe → promote it again, and the builder gets the review. A criterion
+  that claims more than behaviour (how the source is spelled) → edit the
+  story. Never add an assertion to the story only to answer such a note.
 - **`SPEC`.** The reviewer showed a criterion no implementation can
   satisfy. It is immune to the veto and stops the rounds. Read its
   structural reason; fix the story or drop the AC.

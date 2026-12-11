@@ -360,10 +360,12 @@ case_3_blocked() {
 }
 
 # Red when the prompt selection (round1 / after-spec / round2) is collapsed
-# to always render build-round1.md.
+# to always render build-round1.md. A FAIL goes on to round 2 only with
+# evidence the harness ran, here a RED probe (case 196); so in every case
+# that needs a second round.
 case_4_fail_two_rounds() {
   CASE="4 FAIL → round 2 gets the findings"; fixture c4
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_eq "$RC" 0 "exit code"
   assert_eq "$(field status)" needs_human "story status"
   assert_eq "$(review_line 3)" "verdict: FAIL" ".review line 3"
@@ -379,9 +381,9 @@ case_4_fail_two_rounds() {
 # are lost.
 case_5_restart_after_fail() {
   CASE="5 restart after FAIL resumes from findings"; fixture c5
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   set_ready
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red MAX_ROUNDS=1
   assert_eq "$(calls claude)" 3 "builder called a third time"
   assert_grep 'REJECTED' "$TRACE/claude-prompt-3" "restart renders the rejected-build prompt"
   assert_grep 'prior failing review found' "$LOG" "launcher says so"
@@ -1554,7 +1556,7 @@ case_75_merge_epic_refuses_non_epic() {
 case_76_story_model() {
   CASE="76 a story may name the model that builds it"; fixture c76
   sed -i '2a model: fleet-test-model' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_grep '^fleet-test-model$' "$TRACE/claude-args-2" "round 2's builder ran on the story's model"
   assert_grep 'model: fleet-test-model' "$LOG" "and the run says so"
   # `model:` in the Machine block is the reviewer's VERDICT; the builder's
@@ -2975,7 +2977,7 @@ case_113_launch_through_the_loader() {
 case_114_haiku_builds_one_round() {
   CASE="114 a haiku story is built by the default model"; fixture c114
   sed -i '2a model: haiku' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_eq "$(calls claude)" 2 "two builder rounds"
   assert_grep '^sonnet$' "$TRACE/claude-args-1" "round 1 on the default"
   assert_grep '^sonnet$' "$TRACE/claude-args-2" "round 2 on the default"
@@ -2984,7 +2986,7 @@ case_114_haiku_builds_one_round() {
 
   CASE="114b a story on another model keeps it every round"; fixture c114b
   sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_grep '^opus$' "$TRACE/claude-args-2" "round 2 still on the story's model"
 }
 
@@ -3604,7 +3606,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
        case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
-       case_193_effort case_194_no_user_settings case_195_builder_budget)
+       case_193_effort case_194_no_user_settings case_195_builder_budget
+       case_196_fail_without_evidence case_197_review_prompt_findings_and_notes)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -4727,7 +4730,7 @@ case_155_baseline_fix_in_the_round() {
 # showed Round 3 alone).
 case_158_review_keeps_rounds_across_a_stop() {
   CASE="158 a round-2 question keeps round 1's section and findings"; fixture c158
-  run "$STORY" FAKE_BUILDER=commit FAKE_BUILDER_SEQ="commit blocked" FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_BUILDER_SEQ="commit blocked" FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_eq "$(field status)" blocked "round 2 asked a question"
   assert_file "$REPO/.review/$STORY.md" "the review file is written"
   assert_grep '^## Round 1 — FAIL$' "$REPO/.review/$STORY.md" "round 1's section is in it"
@@ -5980,7 +5983,7 @@ case_191_lint_story_size() {
 case_192_story_model_from_round_2() {
   CASE="192 an opus story's round 1 is the default's, round 2 opus's"; fixture c192
   sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_eq "$(calls claude)" 2 "two builder rounds"
   assert_eq "$(arg_after --model "$TRACE/claude-args-1")" sonnet "round 1 on the default"
   assert_eq "$(arg_after --model "$TRACE/claude-args-2")" opus "round 2 on the story's model"
@@ -6005,7 +6008,7 @@ case_192_story_model_from_round_2() {
 case_193_effort() {
   CASE="193a each round names its effort: sonnet medium, opus high"; fixture c193a
   sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
   assert_eq "$(calls claude)" 2 "two builder rounds"
   assert_eq "$(arg_after --effort "$TRACE/claude-args-1")" medium "round 1, sonnet: medium"
   assert_eq "$(arg_after --effort "$TRACE/claude-args-2")" high "round 2, opus: high"
@@ -6013,7 +6016,7 @@ case_193_effort() {
 
   CASE="193b BUILDER_EFFORT names it for every round"; fixture c193b
   sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
-  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL BUILDER_EFFORT=low
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red BUILDER_EFFORT=low
   assert_eq "$(arg_after --effort "$TRACE/claude-args-1") $(arg_after --effort "$TRACE/claude-args-2")" "low low" "both rounds"
 
   CASE="193c an effort the CLI does not know stops the launch before any agent"; fixture c193c
@@ -6090,6 +6093,46 @@ case_195_builder_budget() {
       bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
   assert_eq "$(calls claude)" 1 "the writer ran"
   assert_not_grep '^--max-budget-usd$' "$TRACE/claude-args-1" "no cap"
+}
+
+# A reviewer's FAIL that nothing the harness ran agrees with — the baseline
+# green, the scope clean, every AC's mutation RED, no probe RED — rests on
+# its prose alone. gas: 49 such rounds by 11 Dec, 43 of them a missing
+# assertion in code the reviewer itself called right; 032 spent rounds 4-7
+# that way, each round a new gap. Another builder round cannot settle a
+# standard only the reviewer holds, so the story stops at needs_human after
+# that round and says why; it stays a FAIL — the machine grants nothing.
+# Red while launch.ts goes on to the next round after such a FAIL.
+case_196_fail_without_evidence() {
+  CASE="196a a reviewer FAIL with every check green stops after its round"; fixture c196a
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  assert_eq "$RC" 0 "exit code"
+  assert_eq "$(field status)" needs_human "story status"
+  assert_eq "$(calls claude)" 1 "no second builder round"
+  assert_eq "$(calls codex)" 1 "one review"
+  assert_eq "$(review_line 3)" "verdict: FAIL" "still a FAIL"
+  assert_eq "$(review_line 4)" "rounds: 1 of 2" "stopped before the ceiling"
+  assert_grep '^computed: FAIL — reviewer FAIL without evidence; $' "$REPO/.review/$STORY.md" "the reason, on the computed line"
+  assert_grep 'reviewer FAIL without evidence' "$LOG" "the launcher says why it stopped"
+
+  CASE="196b a reviewer FAIL with a RED probe goes to the next round"; fixture c196b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red
+  assert_eq "$(calls claude)" 2 "a second builder round"
+  assert_not_grep 'without evidence' "$REPO/.review/$STORY.md" "a backed FAIL"
+}
+
+# What the reviewer is told a FAIL rests on, and what is a note: a gap is a
+# finding only when a developer could plausibly make the change and the
+# user would see it, or the app would send, store or write differently
+# (L-47). A text check — weak, stated as such; the real check is a real
+# story's rounds. Red while prompts/review.md does not say it.
+case_197_review_prompt_findings_and_notes() {
+  CASE="197 the review prompt says what a FAIL rests on and what is a note"; fixture c197
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_grep 'A FAIL must rest on evidence the harness runs' "$TRACE/codex-prompt-1" "the rule"
+  assert_grep 'a change a developer could plausibly make' "$TRACE/codex-prompt-1" "a finding is plausible…"
+  assert_grep 'it changes what the user sees' "$TRACE/codex-prompt-1" "…and seen"
+  assert_grep 'they do not decide your VERDICT' "$TRACE/codex-prompt-1" "notes do not decide"
 }
 
 for c in "${CASES[@]}"; do

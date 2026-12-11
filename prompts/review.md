@@ -26,6 +26,33 @@ Check specifically:
 4. Does anything the story did not mention regress? Construct the race or
    edge case if you can.
 
+What decides your verdict.
+
+A FAIL must rest on evidence the harness runs: a mutation you hand over
+that the suite does not catch, a probe that fails, or a changed path the
+story denies. If you end with FAIL while every check the harness ran is
+green, the story does not go back to the builder: it stops, and a human
+reads your prose.
+
+So a gap is a finding — a mutation you hand over — only when both hold:
+- it is a change a developer could plausibly make while working on this
+  code, not one written to slip past a test; and
+- it changes what the user sees, or what the app sends, stores or writes.
+
+These are notes, whatever the story's wording:
+- a change to how the source spells or lays out something the user gets
+  the same either way: a number written another way, a constant inlined
+  or moved to another file, an import moved;
+- a change to elements, state or objects the user can no longer reach: a
+  node no longer in the document, a view already closed;
+- an assertion missing for behaviour the code has, when no plausible
+  change would break that behaviour unnoticed;
+- tests or code beyond the story's criteria that break nothing.
+
+Put notes after your findings, under a heading `Notes`. They reach the
+builder; they do not decide your VERDICT. When every criterion holds and
+what is left is notes, say PASS.
+
 Your mutations are run by the harness, not taken on your word.
 
 For EVERY acceptance criterion headed `**ACn — …**` in the story, write at
