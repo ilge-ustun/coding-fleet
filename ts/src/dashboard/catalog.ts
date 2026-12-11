@@ -10,6 +10,7 @@ import type { FleetEvent } from '../lib/events.ts';
 import { fieldOfText } from '../lib/frontmatter.ts';
 import { reviewRounds } from '../lib/history.ts';
 import { DASH, type Status } from '../status.ts';
+import { parsePlanned, type PlannedGroup } from './planned.ts';
 
 export interface HistoryEntry {
   ts: string;
@@ -104,6 +105,8 @@ export interface CatalogRepo {
   baseBranch: string;
   stories: CatalogStory[];
   epics: CatalogEpic[];
+  /** .fleet/planned.md, read: what is not yet a story; null with no file. */
+  planned: PlannedGroup[] | null;
 }
 
 const SYMPTOM_MAX = 700;
@@ -209,6 +212,8 @@ export interface CatalogInput {
   files: (id: string) => StoryFiles;
   /** What a round's builder calls cost (builder*.json). */
   usage?: (id: string, n: number) => { turns?: number; costUsd?: number };
+  /** The text of .fleet/planned.md; undefined with no file. */
+  planned?: string | undefined;
 }
 
 export function catalogRepo(o: CatalogInput): CatalogRepo {
@@ -271,5 +276,5 @@ export function catalogRepo(o: CatalogInput): CatalogRepo {
     exists: known.get(name)?.exists ?? created.has(name),
     ahead: known.get(name)?.ahead ?? null,
   }));
-  return { name: o.name, baseBranch: o.baseBranch, stories, epics };
+  return { name: o.name, baseBranch: o.baseBranch, stories, epics, planned: o.planned === undefined ? null : parsePlanned(o.planned) };
 }

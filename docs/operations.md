@@ -237,6 +237,12 @@ deploys — belongs to that target, not here.
 - **The intent lives on the writer's start event, not in the story** (23
   Oct 2026). The story file is the builder's prompt (`{{STORY_TEXT}}`), so
   an intent there would change what every builder reads.
+- **What is not yet a story lives in the target's `.fleet/planned.md`** (11
+  Dec 2026). gas-whatsapp-flow's next stories and three future epics sat in
+  a coordinator's `~/.claude/plans/`: outside git, out of the dashboard's
+  sight, lost with the disk. Committed in the target, they survive, and the
+  Backlog shows them beside the drafts. Not in `.stories/`: every `.md`
+  there but TEMPLATE is a story to `fleet status` and the queue.
 - **The reviewer's span ends OK, not with its verdict.** Only
   `lib/verdict.ts` reads the reviewer's line (case 108). The verdict mark
   carries what the reviewer said, as `reviewer`.

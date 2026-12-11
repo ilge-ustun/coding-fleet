@@ -15,7 +15,7 @@ const story: CatalogStory = {
   rounds: [], readyAt: null, pickedAt: null, queueWaitS: null, draftAt: null, doneAt: null, mergedAt: null, landedAt: null, landedHow: null,
 };
 const BUNDLE: Bundle = {
-  v: 1, generatedAt: '2026-10-22T12:00:00.000+02:00', repos: [{ name: 'khaita', baseBranch: 'develop', stories: [story], epics: [] }],
+  v: 1, generatedAt: '2026-10-22T12:00:00.000+02:00', repos: [{ name: 'khaita', baseBranch: 'develop', stories: [story], epics: [], planned: null }],
   events: { khaita: [], qr: [
     { v: 1, ts: '2026-10-22T11:00:00.000+02:00', run_id: 'qr.020.L', span: 'r1.build', repo: 'qr', story: '020', round: 1, pass: 'builder', event: 'start', source: 'log' },
     { v: 1, ts: '2026-10-22T11:10:00.000+02:00', run_id: 'qr.020.L', span: 'r1.build', repo: 'qr', story: '020', round: 1, pass: 'builder', event: 'end', result: 'OK', dur_s: 600, source: 'log' },

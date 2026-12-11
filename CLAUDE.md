@@ -30,6 +30,11 @@ timers run it — so it is changed in a worktree (the `fleet-develop` skill).
   test-deploy` serves a built tree; `npm start` when absent).
   Missing file or missing key is a `die`. A variable already in the caller's
   environment wins over the file.
+- `<target>/.fleet/planned.md` — optional, committed there: what the human
+  asked for that is not yet a story (`## ` a group, `- ` an item, its
+  indented lines the details; the form is in `README.md`). The dashboard's
+  Backlog shows it; no prompt names it. An item is deleted when `fleet
+  write-story` turns it into a draft.
 - Every command takes the repo name first: `./fleet launch <repo> <id>`,
   `./fleet status <repo>`, `./fleet merge <repo> <id>`,
   `./fleet new-epic <repo> <name>`, `./fleet run-queue <repo>` or

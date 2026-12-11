@@ -30,7 +30,7 @@ describe('stateAt', () => {
 });
 
 describe('momentAt', () => {
-  const repo = (stories: CatalogStory[]): CatalogRepo => ({ name: 'k', baseBranch: 'develop', stories, epics: [] });
+  const repo = (stories: CatalogStory[]): CatalogRepo => ({ name: 'k', baseBranch: 'develop', stories, epics: [], planned: null });
   const running = story('140', { status: 'in_progress', landing: 'in_progress', history: [h(T('10:00'), 'ready'), h(T('11:00'), 'in_progress')] });
   const launch = [
     ev(T('11:00'), { pass: 'launch', event: 'start', span: 'launch', story: '140', pid: 4242 }),

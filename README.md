@@ -595,8 +595,9 @@ lands writes no events, and its story's log starts at its next launch.
 <a name="the-dashboard"></a>
 
 A read-only web page over all of this: both projects at any moment, what
-needs a human, the latest events, the machine now, each epic in time order, the backlog with its intents, the
-landed stories, where the time goes, and one story's life as its event log
+needs a human, the latest events, the machine now, each epic in time order, the backlog with its intents,
+what is planned but not yet a story (`.fleet/planned.md`), the landed
+stories, where the time goes, and one story's life as its event log
 (each time with its source). It changes nothing. No button promotes,
 merges or deploys; a command on the page is text for a person to run.
 
@@ -607,7 +608,8 @@ and JavaScript, no build, nothing from another host. Its server is
 `ts/src/dashboard/`:
 
 - `fleet dashboard bundle` reads every repo once — `fleet status`, the
-  event log with its backfill and the journal, the Machine blocks, and what
+  event log with its backfill and the journal, the Machine blocks,
+  `.fleet/planned.md` as it is in the checkout, and what
   only the present says: the queue unit and its timer, the launch lock, the
   test deploy — and prints it as JSON. The server runs it in a child, at
   most once a minute and only while someone looks. On this machine it takes
@@ -857,6 +859,7 @@ target itself carries, on its integration branch:
 ```
 .fleet/config        sourced by load_repo in bin/lib.sh (ts/src/lib/config.ts runs it) — every key below
 .fleet/rules.md      optional, REPO_RULES: rules rendered into the builder's prompt
+.fleet/planned.md    optional: what the human asked for that is not yet a story; the dashboard's Backlog shows it
 .stories/TEMPLATE.md the shape a story takes; fleet write-story gives it to the agent
 .stories/ .review/ .blocked/   committed fleet state
 .runs/ .review-out/            machine-local, gitignored
@@ -889,6 +892,15 @@ environment wins over the file; a missing required key is a `die`.
 `.fleet/rules.md` is where a target's own hard rules go — a deploy ban, the
 test environment's known traps, an API to read in `node_modules` before
 using. Every builder of that target gets them through `REPO_RULES`.
+
+`.fleet/planned.md` holds what the human asked for that is not yet a story,
+so that it lives in git and not in a session: `## ` opens a group (an epic
+or a theme), `- ` at the start of a line opens one item whose first line is
+its title, the lines indented under it are its details, and a group's other
+lines are its note. When `fleet write-story` turns an item into a draft, the
+item is deleted from the file: its intent lives on in the writer's start
+event. No prompt names it; the dashboard shows it in Backlog, as it is now
+(`ts/src/dashboard/planned.ts`).
 
 #### `PR_CMD`
 

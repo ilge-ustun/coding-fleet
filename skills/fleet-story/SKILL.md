@@ -23,6 +23,13 @@ writer will surface it under Evidence and the story waits for the answer.
 State what is out of scope when you know it. Name the previous story when
 this one continues it. Do not paste code into an intent.
 
+A wish that is not drafted now — the next stories, a later epic, the
+human's answers that shape them — goes into the target's
+`.fleet/planned.md` (its form is in `README.md`, "What a target provides"),
+committed and pushed, never only into a session's plan file: the file is in
+git and on the dashboard's Backlog. An intent taken from it starts from the
+item's text.
+
 Point the writer at the code: name the files, and the `path:line`s you
 already found. Tell it to read the code, not to build, run or measure. A
 writer that sets out to measure, or is given a wide brief, runs out of turns
@@ -109,6 +116,10 @@ git -C <target> add .stories/<id>.md
 git -C <target> commit -m "story(<id>): draft"
 git -C <target> push
 ```
+
+When the story came from an item of `.fleet/planned.md`, delete that item
+in the same commit (`git add .fleet/planned.md` too): the intent now lives
+on the writer's start event, and the Backlog shows the draft in its place.
 
 The commit carries the human's name only — no trailer naming a harness or
 a model.
