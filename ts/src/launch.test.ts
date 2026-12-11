@@ -105,6 +105,18 @@ describe('readKnobs — the ${X:-default} knobs', () => {
     expect(readKnobs({ BUILDER_MODEL: 'm', REVIEWER_MODEL: 'r', MAX_TURNS: '7', AGENT_TIMEOUT: '5', MAX_ROUNDS: '1', PUSH_STATUS: '0', REVIEW_ONLY: '1', FLEET_LOCK_WAIT: '0.5', FLEET_NOTIFY_CMD: 'true' }, '/f'))
       .toMatchObject({ builderModel: 'm', reviewerModel: 'r', maxTurns: '7', agentTimeout: 5, maxRounds: 1, pushStatus: '0', reviewOnly: '1', lockWait: 0.5, notifyCmd: 'true' });
   });
+  it('BUILDER_EFFORT: empty is the model\'s own (agents.ts effortFor), else one of the CLI\'s levels (case 193)', () => {
+    expect(readKnobs({}, '/f').builderEffort).toBe('');
+    for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) expect(readKnobs({ BUILDER_EFFORT: e }, '/f').builderEffort).toBe(e);
+    expect(() => readKnobs({ BUILDER_EFFORT: 'hihg' }, '/f')).toThrow(Die);
+    expect(() => readKnobs({ BUILDER_EFFORT: 'High' }, '/f')).toThrow(Die);
+  });
+  it('BUILDER_MAX_BUDGET_USD: 10 by default, a number of dollars, 0 for no cap (case 195)', () => {
+    expect(readKnobs({}, '/f').builderMaxBudgetUsd).toBe('10');
+    expect(readKnobs({ BUILDER_MAX_BUDGET_USD: '2.5' }, '/f').builderMaxBudgetUsd).toBe('2.5');
+    expect(readKnobs({ BUILDER_MAX_BUDGET_USD: '0' }, '/f').builderMaxBudgetUsd).toBe('0');
+    expect(() => readKnobs({ BUILDER_MAX_BUDGET_USD: '$10' }, '/f')).toThrow(Die);
+  });
   it('a non-numeric MAX_ROUNDS, AGENT_TIMEOUT or FLEET_LOCK_WAIT is a die, 30m and abc alike', () => {
     expect(() => readKnobs({ MAX_ROUNDS: 'abc' }, '/f')).toThrow(Die);
     expect(() => readKnobs({ AGENT_TIMEOUT: '30m' }, '/f')).toThrow(/AGENT_TIMEOUT/);

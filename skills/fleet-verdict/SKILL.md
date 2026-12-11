@@ -67,6 +67,14 @@ mutations:  ACn  CLASS  slug        probes:  CLASS  name
   - the head is good and only the evidence was wrong (a `.test` that should
     have been a `.cmd`, a stale patch) → `REVIEW_ONLY=1` re-reviews the head
     without a builder; the human runs it, or the queue does after a reset.
+  - **the second `needs_human` of one story → split it, do not edit it
+    again.** Editing a wide story in place does not converge: gas 014, 008,
+    016 and 022 had their text edited 7–8 times between 6–8 promotions and
+    took 14, 12, 9 and 8 rounds. Rounds after the first were 36% of the
+    builders' spend (20 Sep – 10 Dec). Keep the ACs that passed a review as
+    this story, `fleet lint-story` caps it at six (case 191), and write each
+    AC that keeps failing as a story of its own, with what the reviews
+    found in its Evidence.
 - **`SPEC`.** The reviewer showed a criterion no implementation can
   satisfy. It is immune to the veto and stops the rounds. Read its
   structural reason; fix the story or drop the AC.

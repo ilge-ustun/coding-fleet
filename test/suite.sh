@@ -3603,7 +3603,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_184_dashboard_machine
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
-       case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2)
+       case_189_no_address case_190_builder_tools case_191_lint_story_size case_192_story_model_from_round_2
+       case_193_effort case_194_no_user_settings case_195_builder_budget)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -4161,18 +4162,18 @@ case_146_fallback_reviewer_is_claude() {
 # ~/.claude/settings.json, which `claude doctor` has rewritten before. The
 # models stay recorded where they were: the Machine block and the round
 # evidence. Red while builderArgv passes no --settings.
-NO_ATTRIBUTION='{"attribution":{"commit":"","pr":"","sessionUrl":false}}'
+NO_ATTRIBUTION='{"commit":"","pr":"","sessionUrl":false}'
 case_147_no_attribution() {
   CASE="147a the builder starts with attribution off"; fixture c147a
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
-  assert_eq "$(arg_after --settings "$TRACE/claude-args-1")" "$NO_ATTRIBUTION" "the builder's --settings"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .attribution)" "$NO_ATTRIBUTION" "the builder's --settings"
 
   CASE="147b so does the story writer"; fixture c147b
   git -C "$REPO" push -q origin base:epic/test
   ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
       bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
   assert_eq "$(calls claude)" 1 "the writer ran"
-  assert_eq "$(arg_after --settings "$TRACE/claude-args-1")" "$NO_ATTRIBUTION" "the writer's --settings"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .attribution)" "$NO_ATTRIBUTION" "the writer's --settings"
 }
 
 # L-34. A detached child of the poll is still in fleet-bot.service's cgroup,
@@ -5990,6 +5991,105 @@ case_192_story_model_from_round_2() {
   CASE="192b the default is still the knob's"; fixture c192b
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 BUILDER_MODEL=opus
   assert_eq "$(arg_after --model "$TRACE/claude-args-1")" opus "BUILDER_MODEL=opus builds round 1"
+}
+
+# 11 Dec 2026. The effort each claude ran at was the user's: the CLI sends
+# medium unless a setting says otherwise, and ~/.claude/settings.json set
+# xhigh for opus (modelSettings) for the human's own sessions. So every
+# sonnet round on record ran at medium, every opus round and every writer
+# at xhigh, and thinking was 57% of opus's output, 17% of sonnet's. Now
+# the fleet names it: BUILDER_EFFORT, else high for opus and fable and
+# medium for any other model (sonnet's level, the one its 69% round-1 PASS
+# was measured at).
+# Red while builderArgv passes no --effort.
+case_193_effort() {
+  CASE="193a each round names its effort: sonnet medium, opus high"; fixture c193a
+  sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL
+  assert_eq "$(calls claude)" 2 "two builder rounds"
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-1")" medium "round 1, sonnet: medium"
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-2")" high "round 2, opus: high"
+  assert_eq "$(jq -r 'select(.pass == "builder" and .event == "start") | .effort' "$REPO/.runs/events.jsonl" | paste -sd' ')" "medium high" "the builder's events name it"
+
+  CASE="193b BUILDER_EFFORT names it for every round"; fixture c193b
+  sed -i '2a model: opus' "$REPO/.stories/$STORY.md"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL BUILDER_EFFORT=low
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-1") $(arg_after --effort "$TRACE/claude-args-2")" "low low" "both rounds"
+
+  CASE="193c an effort the CLI does not know stops the launch before any agent"; fixture c193c
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS BUILDER_EFFORT=hihg
+  assert_eq "$RC" 1 "exit 1"
+  assert_grep "BUILDER_EFFORT" "$LOG" "naming the knob"
+  assert_eq "$(calls claude)" 0 "no builder ran"
+
+  CASE="193d the writer names its effort too"; fixture c193d
+  git -C "$REPO" push -q origin base:epic/test
+  ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+      bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
+  assert_eq "$(calls claude)" 1 "the writer ran"
+  assert_eq "$(arg_after --effort "$TRACE/claude-args-1")" high "on opus: high"
+}
+
+# 11 Dec 2026. A claude the fleet started loaded its user's settings: the
+# human's permission mode (auto), effort (xhigh for opus, case 193), skills,
+# plugins and their hooks, and the auto memory's instructions, about 840
+# tokens of every turn (7,762 → 6,924 with it off, an empty folder, CLI
+# 2.1.337). No builder session on record wrote a memory. So every claude
+# gets --setting-sources project,local — the target's own settings still
+# load, the user's never — and autoMemoryEnabled false in its --settings.
+# Red while builderArgv loads the user's settings.
+case_194_no_user_settings() {
+  CASE="194a the builder loads no user settings and no auto memory"; fixture c194a
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(arg_after --setting-sources "$TRACE/claude-args-1")" "project,local" "the project's and the worktree's only"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .autoMemoryEnabled)" false "no auto memory"
+
+  CASE="194b nor does the story writer"; fixture c194b
+  git -C "$REPO" push -q origin base:epic/test
+  ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+      bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
+  assert_eq "$(calls claude)" 1 "the writer ran"
+  assert_eq "$(arg_after --setting-sources "$TRACE/claude-args-1")" "project,local" "the writer's argv"
+  assert_eq "$(arg_after --settings "$TRACE/claude-args-1" | jq -c .autoMemoryEnabled)" false "the writer's settings"
+}
+
+# 11 Dec 2026. MAX_TURNS bounds a builder's turns, not what they read: one
+# call of 419 cost $13.99 in 39 turns; the next were $8.56 and $7.84, at the
+# turn ceiling, and 99% were under $7.23. So each builder call gets a cap,
+# BUILDER_MAX_BUDGET_USD, $10 unless set, 0 for none: a runaway stops there.
+# The CLI checks it after each turn, so a call can pass it by one turn. A
+# call stopped by it is treated as one stopped by MAX_TURNS: what it
+# committed is reviewed, and its end event names the stop. The writer and
+# the fallback reviewer get no cap.
+# Red while builderArgv passes no --max-budget-usd.
+case_195_builder_budget() {
+  CASE="195a a builder call is capped at \$10 unless the knob says otherwise"; fixture c195a
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(arg_after --max-budget-usd "$TRACE/claude-args-1")" 10 "the default cap"
+
+  CASE="195b the knob sets it, 0 takes it away, and a non-number stops the launch"; fixture c195b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL BUILDER_MAX_BUDGET_USD=2.5
+  assert_eq "$(arg_after --max-budget-usd "$TRACE/claude-args-1")" 2.5 "2.5"
+  fixture c195b2
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 BUILDER_MAX_BUDGET_USD=0
+  assert_not_grep '^--max-budget-usd$' "$TRACE/claude-args-1" "0: no cap"
+  fixture c195b3
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS BUILDER_MAX_BUDGET_USD=ten
+  assert_eq "$RC" 1 "exit 1"
+  assert_grep "BUILDER_MAX_BUDGET_USD" "$LOG" "naming the knob"
+  assert_eq "$(calls claude)" 0 "no builder ran"
+
+  CASE="195c a call stopped by the cap is reviewed, and its event says why it stopped"; fixture c195c
+  run "$STORY" FAKE_BUILDER=commit FAKE_BUILDER_OUTPUT=budget FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(calls codex)" 1 "the reviewer ran"
+  assert_eq "$(jq -r 'select(.pass == "builder" and .event == "end") | .stop' "$REPO/.runs/events.jsonl")" error_max_budget_usd "the stop, named"
+
+  CASE="195d the writer has no cap"; fixture c195d
+  git -C "$REPO" push -q origin base:epic/test
+  ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+      bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
+  assert_eq "$(calls claude)" 1 "the writer ran"
+  assert_not_grep '^--max-budget-usd$' "$TRACE/claude-args-1" "no cap"
 }
 
 for c in "${CASES[@]}"; do

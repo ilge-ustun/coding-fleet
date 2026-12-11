@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  ALLOWED_TOOLS, NO_ATTRIBUTION, builderArgv, builderModelUsed, builderUsage, builderSessionId, claudeRefusal, parseBuilderOutput, reviewerArgv, reviewerModelUsed, reviewerMessages, reviewerRefusal, runBuilder, runReviewer,
+  ALLOWED_TOOLS, FLEET_SETTINGS, builderArgv, effortFor, builderModelUsed, builderUsage, builderSessionId, claudeRefusal, parseBuilderOutput, reviewerArgv, reviewerModelUsed, reviewerMessages, reviewerRefusal, runBuilder, runReviewer,
 } from './agents.ts';
 
 const FAKES = resolve(import.meta.dirname, '../../../test/fakes');
@@ -21,22 +21,43 @@ function shadowed(env: NodeJS.ProcessEnv, name: string): NodeJS.ProcessEnv {
 describe('the argv the CLIs get', () => {
   it('builder: claude -p, the model, the turn ceiling, the tools and no other (case 190), JSON out, attribution off (case 147), no MCP server (case 187)', () => {
     expect(builderArgv({ model: 'claude-sonnet-4-6', maxTurns: '60' })).toEqual([
-      '-p', '--model', 'claude-sonnet-4-6', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
-      '--settings', NO_ATTRIBUTION, '--strict-mcp-config',
+      '-p', '--model', 'claude-sonnet-4-6', '--effort', 'medium', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
+      '--settings', FLEET_SETTINGS, '--setting-sources', 'project,local', '--strict-mcp-config',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' })).toEqual(expect.arrayContaining(['--allowedTools', 'Read,Write', '--tools']));
     const a = builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' });
     expect(a[a.indexOf('--tools') + 1]).toBe('Read,Write');
     expect(ALLOWED_TOOLS).toBe('Read,Write,Edit,Grep,Glob,Bash');
-    expect(JSON.parse(NO_ATTRIBUTION)).toEqual({ attribution: { commit: '', pr: '', sessionUrl: false } });
+    expect(JSON.parse(FLEET_SETTINGS)).toEqual({ attribution: { commit: '', pr: '', sessionUrl: false }, autoMemoryEnabled: false });
   });
 
   it('builder resumed: the same argv, then --resume and the session id (a baseline fix, case 155)', () => {
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: 'b1f0c2de-0000-4000-8000-000000000001' })).toEqual([
-      '-p', '--model', 'sonnet', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
-      '--settings', NO_ATTRIBUTION, '--strict-mcp-config', '--resume', 'b1f0c2de-0000-4000-8000-000000000001',
+      '-p', '--model', 'sonnet', '--effort', 'medium', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
+      '--settings', FLEET_SETTINGS, '--setting-sources', 'project,local', '--strict-mcp-config', '--resume', 'b1f0c2de-0000-4000-8000-000000000001',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: '' })).not.toContain('--resume');
+  });
+
+  it('builder: the effort named, else the model\'s own — never the user\'s settings (case 193)', () => {
+    const effort = (a: string[]): string | undefined => a[a.indexOf('--effort') + 1];
+    expect(effort(builderArgv({ model: 'opus', maxTurns: '60' }))).toBe('high');
+    expect(effort(builderArgv({ model: 'opus', maxTurns: '60', effort: 'low' }))).toBe('low');
+    expect(effort(builderArgv({ model: 'sonnet', maxTurns: '60', effort: '' }))).toBe('medium');
+  });
+
+  it('builder: --max-budget-usd when a cap is named, none for empty or 0 (case 195)', () => {
+    const a = builderArgv({ model: 'sonnet', maxTurns: '60', maxBudgetUsd: '10' });
+    expect(a[a.indexOf('--max-budget-usd') + 1]).toBe('10');
+    expect(builderArgv({ model: 'sonnet', maxTurns: '60', maxBudgetUsd: '0' })).not.toContain('--max-budget-usd');
+    expect(builderArgv({ model: 'sonnet', maxTurns: '60' })).not.toContain('--max-budget-usd');
+  });
+
+  it('effortFor: opus and fable high, any other model medium, a named effort wins', () => {
+    for (const m of ['opus', 'claude-opus-5-5', 'fable', 'claude-fable-5-1']) expect(effortFor(m, '')).toBe('high');
+    for (const m of ['sonnet', 'claude-sonnet-5-5', 'haiku', 'fleet-test-model']) expect(effortFor(m, '')).toBe('medium');
+    expect(effortFor('opus', 'xhigh')).toBe('xhigh');
+    expect(effortFor('sonnet', 'max')).toBe('max');
   });
 
   it('reviewer: codex exec --json, no sandbox, -m only when a model is named (cases 103, 103b)', () => {
@@ -52,6 +73,11 @@ describe('the argv the CLIs get', () => {
 describe('builderUsage — the turns and the cost the CLI reports', () => {
   it('reads num_turns and total_cost_usd from the result object', () => {
     expect(builderUsage('{"type":"result","num_turns":31,"total_cost_usd":1.2345,"is_error":false}')).toEqual({ turns: 31, costUsd: 1.2345 });
+  });
+  it('and what stopped it, when it was not a success: the turn ceiling, the budget (case 195)', () => {
+    expect(builderUsage('{"subtype":"error_max_turns","is_error":true,"num_turns":61}')).toEqual({ turns: 61, stop: 'error_max_turns' });
+    expect(builderUsage('{"subtype":"error_max_budget_usd","is_error":true,"result":""}')).toEqual({ stop: 'error_max_budget_usd' });
+    expect(builderUsage('{"subtype":"success","is_error":false}')).toEqual({});
   });
   it('is empty for output that is not that object, or a field that is not a number', () => {
     expect(builderUsage('not json')).toEqual({});

@@ -58,7 +58,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { builderModelUsed, builderSessionId, builderUsage, claudeRefusal, parseBuilderOutput, reviewerMessages, reviewerModelUsed, reviewerRefusal, runBuilder, runReviewer } from './lib/agents.ts';
+import { EFFORTS, builderModelUsed, builderSessionId, builderUsage, claudeRefusal, effortFor, parseBuilderOutput, reviewerMessages, reviewerModelUsed, reviewerRefusal, runBuilder, runReviewer } from './lib/agents.ts';
 import { reviewerResetAt } from './lib/codex-limits.ts';
 import { baselineCommands, baselineForBuilder, baselineForReviewer, baselineGreen, baselineLine, redSteps, runBaseline } from './lib/baseline.ts';
 import type { RepoConfig } from './lib/config.ts';
@@ -210,6 +210,12 @@ export function builderRefusedMessage(o: { repo: string; id: string; refusal: st
 
 export interface Knobs {
   builderModel: string;
+  /** BUILDER_EFFORT: every builder call's `--effort`; '' is the model's own
+   *  (agents.ts effortFor). */
+  builderEffort: string;
+  /** BUILDER_MAX_BUDGET_USD: each builder call's `--max-budget-usd`, in
+   *  dollars; '0' for none. */
+  builderMaxBudgetUsd: string;
   reviewerModel: string;
   maxTurns: string;
   agentTimeoutRaw: string;
@@ -246,8 +252,16 @@ export function readKnobs(env: NodeJS.ProcessEnv, fleetHome: string): Knobs {
   const agentTimeoutRaw = v('AGENT_TIMEOUT', '1800');
   const maxRoundsRaw = v('MAX_ROUNDS', '2');
   const lockWaitRaw = v('FLEET_LOCK_WAIT', '120');
+  const builderMaxBudgetUsd = v('BUILDER_MAX_BUDGET_USD', '10');
+  num('BUILDER_MAX_BUDGET_USD', builderMaxBudgetUsd, /^[0-9]+(\.[0-9]+)?$/);
+  const builderEffort = v('BUILDER_EFFORT', '');
+  if (builderEffort !== '' && !EFFORTS.includes(builderEffort)) {
+    throw new Die(`BUILDER_EFFORT is not an effort the CLI takes: '${builderEffort}' — one of ${EFFORTS.join(', ')}`);
+  }
   return {
     builderModel: v('BUILDER_MODEL', 'sonnet'),
+    builderEffort,
+    builderMaxBudgetUsd,
     reviewerModel: env['REVIEWER_MODEL'] || '',
     maxTurns: v('MAX_TURNS', '60'),
     agentTimeoutRaw,
@@ -595,9 +609,9 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
       const t0 = secs();
       const span = `r${o.round}.${o.name}`;
       const before = revParse(builderWt, 'HEAD');
-      ev.start(span, 'builder', { name: o.name, agent: 'claude', model: o.model, evidence: `.review/${storyId}/round-${o.round}/${o.json}` });
+      ev.start(span, 'builder', { name: o.name, agent: 'claude', model: o.model, effort: effortFor(o.model, knobs.builderEffort), evidence: `.review/${storyId}/round-${o.round}/${o.json}` });
       const b = await runBuilder({
-        wt: builderWt, prompt: o.prompt, model: o.model, maxTurns: knobs.maxTurns, timeoutSec: knobs.agentTimeout,
+        wt: builderWt, prompt: o.prompt, model: o.model, effort: knobs.builderEffort, maxTurns: knobs.maxTurns, maxBudgetUsd: knobs.builderMaxBudgetUsd, timeoutSec: knobs.agentTimeout,
         ...(o.resume !== undefined ? { resume: o.resume } : {}),
       });
       const took = secs() - t0;
@@ -661,7 +675,7 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
       const after = revParse(builderWt, 'HEAD');
       ev.end(span, {
         result: parsed.isError === 'true' ? 'ERROR' : 'OK', model_used: builderModelUsed(buildOut), head: after.slice(0, 8),
-        commits: revListCount(builderWt, `${before}..${after}`), handed_over: handedOver, turns: usage.turns, cost_usd: usage.costUsd,
+        commits: revListCount(builderWt, `${before}..${after}`), handed_over: handedOver, turns: usage.turns, cost_usd: usage.costUsd, stop: usage.stop,
         reason: parsed.isError === 'true' ? parsed.message.slice(0, 300) : undefined,
       });
       return {

@@ -12,11 +12,28 @@ import { run } from './proc.ts';
 
 export const ALLOWED_TOOLS = 'Read,Write,Edit,Grep,Glob,Bash';
 
-/** Commits and PRs carry the human's name only: no Co-Authored-By, no
- *  Claude-Session link, no "Generated with" line. Passed on the command line
- *  so an unattended run does not depend on ~/.claude/settings.json; the
- *  model stays recorded in the Machine block and the round evidence. */
-export const NO_ATTRIBUTION = '{"attribution":{"commit":"","pr":"","sessionUrl":false}}';
+/** The settings every claude the fleet starts gets on its command line,
+ *  so an unattended run does not depend on ~/.claude/settings.json, which
+ *  it no longer loads (--setting-sources, case 194). Commits and PRs carry
+ *  the human's name only: no Co-Authored-By, no Claude-Session link, no
+ *  "Generated with" line; the model stays recorded in the Machine block and
+ *  the round evidence (case 147). No auto memory: its instructions were
+ *  about 840 tokens of every turn, and no builder wrote one (case 194). */
+export const FLEET_SETTINGS = '{"attribution":{"commit":"","pr":"","sessionUrl":false},"autoMemoryEnabled":false}';
+
+/** The levels `claude --effort` takes (CLI 2.1.337). */
+export const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** The effort a claude runs at is the fleet's, never its user's (case 193).
+ *  With no --effort the CLI sends medium, unless the user's settings name
+ *  another: ~/.claude/settings.json said xhigh for opus, for the human's own
+ *  sessions, and every opus builder and writer ran at it. Sonnet's rounds
+ *  ran at medium, the level its round-1 PASS rate was measured at. So:
+ *  `asked` when named, else high for opus and fable, medium for any other. */
+export function effortFor(model: string, asked: string): string {
+  if (asked !== '') return asked;
+  return /^(opus|fable)$|^claude-(opus|fable)-/.test(model) ? 'high' : 'medium';
+}
 
 /** `resume`, a session id from an earlier call's object (builderSessionId),
  *  continues that session — the launcher's baseline fix goes back to the
@@ -27,11 +44,18 @@ export const NO_ATTRIBUTION = '{"attribution":{"commit":"","pr":"","sessionUrl":
  *  config. --allowedTools approves tools in advance; it hides none, and an
  *  agent in a round needs no server (case 187). So --tools names the same
  *  list: the tools it may use are the only ones it has, and the definitions
- *  of the other nineteen leave every turn's context (case 190). */
-export function builderArgv(o: { model: string; maxTurns: string; allowedTools?: string; resume?: string }): string[] {
+ *  of the other nineteen leave every turn's context (case 190).
+ *  `maxBudgetUsd`, empty or 0 for none: the CLI stops the call once it has
+ *  cost that much, checked after each turn (case 195).
+ *  --setting-sources project,local: the target's own settings load, the
+ *  user's never — not the human's permission mode, effort, skills, plugins
+ *  or hooks (case 194). */
+export function builderArgv(o: { model: string; effort?: string; maxTurns: string; maxBudgetUsd?: string; allowedTools?: string; resume?: string }): string[] {
   const tools = o.allowedTools ?? ALLOWED_TOOLS;
-  const a = ['-p', '--model', o.model, '--max-turns', o.maxTurns, '--allowedTools', tools, '--tools', tools, '--output-format', 'json',
-    '--settings', NO_ATTRIBUTION, '--strict-mcp-config'];
+  const cap = o.maxBudgetUsd ?? '';
+  const a = ['-p', '--model', o.model, '--effort', effortFor(o.model, o.effort ?? ''), '--max-turns', o.maxTurns,
+    ...(cap !== '' && Number(cap) !== 0 ? ['--max-budget-usd', cap] : []), '--allowedTools', tools, '--tools', tools, '--output-format', 'json',
+    '--settings', FLEET_SETTINGS, '--setting-sources', 'project,local', '--strict-mcp-config'];
   return o.resume ? [...a, '--resume', o.resume] : a;
 }
 
@@ -60,7 +84,7 @@ export interface BuilderRun {
   output: string;
 }
 
-export async function runBuilder(o: AgentCall & { model: string; maxTurns: string; resume?: string }): Promise<BuilderRun> {
+export async function runBuilder(o: AgentCall & { model: string; effort?: string; maxTurns: string; maxBudgetUsd?: string; resume?: string }): Promise<BuilderRun> {
   const r = await run('claude', builderArgv(o), {
     cwd: o.wt, input: o.prompt, timeoutSec: o.timeoutSec, graceSec: o.graceSec ?? 30, stderr: 'merge',
     ...(o.env !== undefined ? { env: o.env } : {}),
@@ -199,8 +223,9 @@ export function parseBuilderOutput(output: string): BuilderOutput {
 }
 
 /** What the CLI's result object says a call took: its turns and its cost
- *  in dollars, each when it is a number. */
-export function builderUsage(output: string): { turns?: number; costUsd?: number } {
+ *  in dollars, each when it is a number; and what stopped it when that was
+ *  not a success (`error_max_turns`, `error_max_budget_usd`: its subtype). */
+export function builderUsage(output: string): { turns?: number; costUsd?: number; stop?: string } {
   let v: unknown;
   try {
     v = JSON.parse(output);
@@ -212,6 +237,7 @@ export function builderUsage(output: string): { turns?: number; costUsd?: number
   return {
     ...(typeof o['num_turns'] === 'number' ? { turns: o['num_turns'] } : {}),
     ...(typeof o['total_cost_usd'] === 'number' ? { costUsd: o['total_cost_usd'] } : {}),
+    ...(typeof o['subtype'] === 'string' && o['subtype'].startsWith('error_') ? { stop: o['subtype'] } : {}),
   };
 }
 
