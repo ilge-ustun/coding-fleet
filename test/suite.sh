@@ -3599,7 +3599,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_184_dashboard_machine
        case_185_dashboard_feed
        case_186_mcp_server case_187_no_mcp_servers case_188_readme_index
-       case_189_no_address)
+       case_189_no_address case_190_builder_tools)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -5905,6 +5905,39 @@ case_189_no_address() {
   printf 'TEST_DEPLOY_URL=https://%s-9.sslip.io\n' "$h" > "$d/.env.fleet"
   printf 'served at https://%s-7.sslip.io\nfor example https://203-0-113-7.sslip.io\n' "$h" > "$d/notes.md"
   assert_eq "$(named_addresses "$d")" "notes.md:1:$h-7.sslip.io" "only the real host, in a file git would add"
+}
+
+# 11 Dec 2026. --allowedTools approves six tools in advance and hides none:
+# a claude the fleet started had 25 tools, their definitions about 17k
+# tokens of every turn's context (25.2k → 7.8k with --tools, measured in an
+# empty folder). In the 108 builder sessions of 26 Nov – 11 Dec, 2,589 tool
+# calls, the six made all but seven (ToolSearch 3, TaskStop 3, a "bash"
+# that does not exist 1). So every claude gets --tools set to its
+# allowlist: the tools it may use are the only ones it has.
+# Red while builderArgv passes no --tools.
+
+case_190_builder_tools() {
+  CASE="190a the builder has the six tools it may use and no other"; fixture c190a
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(arg_after --tools "$TRACE/claude-args-1")" "Read,Write,Edit,Grep,Glob,Bash" "the builder's argv"
+  assert_eq "$(arg_after --allowedTools "$TRACE/claude-args-1")" "Read,Write,Edit,Grep,Glob,Bash" "the same six approved"
+
+  CASE="190b the story writer has the tools it may use and no other"; fixture c190b
+  git -C "$REPO" push -q origin base:epic/test
+  ( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+      bash "$FLEET/fleet" write-story t 951 "the moon toggle should show a moon" --base epic/test >/dev/null 2>&1 )
+  assert_eq "$(calls claude)" 1 "the writer ran"
+  assert_eq "$(arg_after --tools "$TRACE/claude-args-1")" "Read,Grep,Glob,Bash,Write" "the writer's argv: its own five, no Edit"
+  assert_eq "$(arg_after --allowedTools "$TRACE/claude-args-1")" "Read,Grep,Glob,Bash,Write" "the same five approved"
+
+  CASE="190c so has the fallback reviewer"; fixture c190c
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=limit
+  sed -i '0,/^status:.*/s//status: ready/; /^not_before:/d' "$REPO/.stories/$STORY.md"   # /fallback, as case 146 does it
+  sed -i '0,/^---$/!{0,/^---$/s/^---$/reviewer: claude\n---/}' "$REPO/.stories/$STORY.md"
+  git -C "$REPO" commit -qam "story($STORY): reviewed by Claude instead"
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=limit FAKE_CLAUDE_REVIEWER=PASS
+  assert_eq "$(calls claude-review)" 1 "Claude reviewed"
+  assert_eq "$(arg_after --tools "$TRACE/claude-review-args-1")" "Read,Write,Edit,Grep,Glob,Bash" "the reviewer's argv"
 }
 
 for c in "${CASES[@]}"; do

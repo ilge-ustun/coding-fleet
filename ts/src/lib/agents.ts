@@ -25,9 +25,12 @@ export const NO_ATTRIBUTION = '{"attribution":{"commit":"","pr":"","sessionUrl":
  *  `--strict-mcp-config` with no `--mcp-config`: no MCP server at all, not
  *  the account's claude.ai connectors, not the user's or the worktree's
  *  config. --allowedTools approves tools in advance; it hides none, and an
- *  agent in a round needs no server (case 187). */
+ *  agent in a round needs no server (case 187). So --tools names the same
+ *  list: the tools it may use are the only ones it has, and the definitions
+ *  of the other nineteen leave every turn's context (case 190). */
 export function builderArgv(o: { model: string; maxTurns: string; allowedTools?: string; resume?: string }): string[] {
-  const a = ['-p', '--model', o.model, '--max-turns', o.maxTurns, '--allowedTools', o.allowedTools ?? ALLOWED_TOOLS, '--output-format', 'json',
+  const tools = o.allowedTools ?? ALLOWED_TOOLS;
+  const a = ['-p', '--model', o.model, '--max-turns', o.maxTurns, '--allowedTools', tools, '--tools', tools, '--output-format', 'json',
     '--settings', NO_ATTRIBUTION, '--strict-mcp-config'];
   return o.resume ? [...a, '--resume', o.resume] : a;
 }

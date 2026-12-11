@@ -19,18 +19,21 @@ function shadowed(env: NodeJS.ProcessEnv, name: string): NodeJS.ProcessEnv {
 }
 
 describe('the argv the CLIs get', () => {
-  it('builder: claude -p, the model, the turn ceiling, the tools, JSON out, attribution off (case 147), no MCP server (case 187)', () => {
+  it('builder: claude -p, the model, the turn ceiling, the tools and no other (case 190), JSON out, attribution off (case 147), no MCP server (case 187)', () => {
     expect(builderArgv({ model: 'claude-sonnet-4-6', maxTurns: '60' })).toEqual([
-      '-p', '--model', 'claude-sonnet-4-6', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--output-format', 'json',
+      '-p', '--model', 'claude-sonnet-4-6', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
       '--settings', NO_ATTRIBUTION, '--strict-mcp-config',
     ]);
+    expect(builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' })).toEqual(expect.arrayContaining(['--allowedTools', 'Read,Write', '--tools']));
+    const a = builderArgv({ model: 'sonnet', maxTurns: '60', allowedTools: 'Read,Write' });
+    expect(a[a.indexOf('--tools') + 1]).toBe('Read,Write');
     expect(ALLOWED_TOOLS).toBe('Read,Write,Edit,Grep,Glob,Bash');
     expect(JSON.parse(NO_ATTRIBUTION)).toEqual({ attribution: { commit: '', pr: '', sessionUrl: false } });
   });
 
   it('builder resumed: the same argv, then --resume and the session id (a baseline fix, case 155)', () => {
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: 'b1f0c2de-0000-4000-8000-000000000001' })).toEqual([
-      '-p', '--model', 'sonnet', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--output-format', 'json',
+      '-p', '--model', 'sonnet', '--max-turns', '60', '--allowedTools', ALLOWED_TOOLS, '--tools', ALLOWED_TOOLS, '--output-format', 'json',
       '--settings', NO_ATTRIBUTION, '--strict-mcp-config', '--resume', 'b1f0c2de-0000-4000-8000-000000000001',
     ]);
     expect(builderArgv({ model: 'sonnet', maxTurns: '60', resume: '' })).not.toContain('--resume');
