@@ -66,8 +66,10 @@ mutations:  ACn  CLASS  slug        probes:  CLASS  name
     under; never add an AC for it — that becomes another branch nobody
     stated (see `prompts/review.md`).
   - the head is good and only the evidence was wrong (a `.test` that should
-    have been a `.cmd`, a stale patch) → `REVIEW_ONLY=1` re-reviews the head
-    without a builder; the human runs it, or the queue does after a reset.
+    have been a `.cmd`, a stale patch) → a review-only round re-reviews the
+    head without a builder: `./fleet promote <repo> <id> --review-only --by
+    "coordinator, delegated by the human"` (from the phone, `/review <repo>
+    <id>`). The queue runs it; no one starts a launcher for it (L-51).
   - **the second `needs_human` of one story → split it, do not edit it
     again.** Editing a wide story in place does not converge: gas 014, 008,
     016 and 022 had their text edited 7–8 times between 6–8 promotions and
@@ -75,14 +77,16 @@ mutations:  ACn  CLASS  slug        probes:  CLASS  name
     builders' spend (20 Sep – 10 Dec). Keep the ACs that passed a review as
     this story, `fleet lint-story` caps it at six (case 191), and write each
     AC that keeps failing as a story of its own, with what the reviews
-    found in its Evidence.
+    found in its Evidence. The head already holds what is left: promote it
+    with `--review-only` (gas 048 and 057 each waited for a human to run
+    that round by hand).
 - **`reviewer FAIL without evidence`** (the story at `needs_human`, maybe
   before the ceiling). The reviewer's FAIL rests on its prose: every
   mutation RED, no probe RED, baseline green, scope clean. Read its
   findings. A gap no user would see — the source's spelling, a file moved,
   an element no longer on screen, an assertion missing for behaviour the
-  code has — is a note: re-review the head with `REVIEW_ONLY=1`, no
-  builder. A defect a user would see that the reviewer could not turn into
+  code has — is a note: re-review the head with `fleet promote <repo> <id>
+  --review-only`, no builder. A defect a user would see that the reviewer could not turn into
   a probe → promote it again, and the builder gets the review. A criterion
   that claims more than behaviour (how the source is spelled) → edit the
   story. Never add an assertion to the story only to answer such a note.

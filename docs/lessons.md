@@ -1119,3 +1119,32 @@ instead of checking one item per criterion by hand.
 **Enforced by:** `case_202_writer_claims_have_rows` and
 `case_156_builder_checks_the_storys_red_list` (text checks of the rendered
 writer and builder prompts).
+
+## Found by gas 048 and 057 — a decision delegated, a launch kept by hand (12 Dec)
+
+### L-51 — a review-only round only a human could start
+
+**What happened:** gas-whatsapp-flow 048 (11 Dec 2026) and 057 (12 Dec).
+Each stopped at `needs_human` a second time; the coordinator split the
+failing part into a new story (051, 058), and what was left on the head
+needed one more review with no builder. That was `REVIEW_ONLY=1` on a
+launch, and a coordinator may start no launcher, so the story was held at
+`needs_human` until the human ran it by hand: 14 minutes for 048, 25 for
+057. Both passed in that round. The variable also held for every round of
+the launch, so a review that failed would have been followed by a second
+review of the same head.
+
+**Lesson:** a choice the human delegated must not need the human's hands
+to carry out. What the coordinator may decide, the queue must be able to
+run.
+
+**Prevention:** `fleet promote <repo> <id> --review-only` and `/review`
+write `review_only: 1` beside `ready`, in the same commit. The launcher
+reads the key and removes it at the claim, as it does `reviewer`; the
+first round of that launch reviews the head with no builder, and a round
+after it builds as any round does. A story no round has built has no head
+to review and is refused. `fleet-verdict` and `fleet-coordinate` name it
+as the coordinator's move.
+
+**Enforced by:** `case_204_promote_review_only`; `promote.test.ts` and
+`telegram.test.ts`.

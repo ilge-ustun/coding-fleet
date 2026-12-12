@@ -3616,7 +3616,7 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
        case_198_writer_security_as_allowlist case_199_dashboard_planned
        case_200_baseline_unrun_tests case_201_baseline_vitest_status
-       case_202_writer_claims_have_rows)
+       case_202_writer_claims_have_rows case_204_promote_review_only)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6247,6 +6247,54 @@ case_202_writer_claims_have_rows() {
   assert_grep 'the row whose assertion fails' "$TRACE/claude-prompt-1" "is caught by a named row"
   assert_grep 'aim at two or three acceptance criteria' "$TRACE/claude-prompt-1" "the size"
   assert_not_grep 'rows are cheap' "$TRACE/claude-prompt-1" "rows are not free"
+}
+
+# A review with no builder round was REVIEW_ONLY=1 on a launch, and a
+# coordinator starts no launcher, so in gas 048 and 057 the human ran it
+# by hand. `fleet promote --review-only` and /review leave `review_only: 1`
+# beside `ready`; the queue's launch removes it at the claim and reviews
+# the head with no builder in its first round, and a round after that
+# builds as any round does. Only a story a round has built has a head to
+# review. Red while promote has no --review-only (204, 204c), while the
+# launcher ignores the key (204, 204b), and while the bot has no /review
+# (204d).
+case_204_promote_review_only() {
+  CASE="204 fleet promote --review-only: the next launch reviews the head with no builder round"; fixture c204
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  assert_eq "$(field status)" needs_human "first run stopped"
+  promote_run "$STORY" --review-only --by "coordinator, delegated by the human"
+  assert_eq "$PRC" 0 "exit code"
+  assert_eq "$(field review_only)" 1 "the key"
+  assert_eq "$(git -C "$REPO" log -1 --format=%s)" "story($STORY): promoted to ready for a review-only round (coordinator, delegated by the human)" "the commit says so"
+  run "$STORY" FAKE_BUILDER=nocommit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(calls claude)" 1 "builder did not run again"
+  assert_eq "$(calls codex)"  2 "reviewer ran again"
+  assert_eq "$(field status)" done "verdict computed on the existing head"
+  assert_eq "$(field review_only)" "" "the key went at the claim"
+  assert_grep 'REVIEW_ONLY' "$REPO/.review/$STORY.md" "the round says no builder ran"
+
+  CASE="204b a review-only round that fails: the round after it builds"; fixture c204b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  promote_run "$STORY" --review-only
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red MAX_ROUNDS=2
+  assert_eq "$(calls claude)" 2 "one more builder call, in round 3"
+  assert_eq "$(calls codex)"  3 "rounds 2 and 3 reviewed"
+  assert_eq "$(field round)" 3 "two rounds this launch"
+
+  CASE="204c --review-only on a story no round has built is refused"; fixture c204c draft
+  promote_run "$STORY" --review-only
+  assert_eq "$PRC" 1 "exit code"
+  assert_contains "$(cat "$PLOG")" "$STORY has no head to review" "says why"
+  assert_eq "$(field status)" draft "untouched"
+  assert_eq "$(field review_only)" "" "no key"
+
+  CASE="204d /review takes the same path, by telegram"; fixture c204d
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  update 204 42 "/review t $STORY"
+  bot poll
+  assert_eq "$(field status)" ready "ready again"
+  assert_eq "$(field review_only)" 1 "the key"
+  assert_eq "$(git -C "$REPO" log -1 --format=%s)" "story($STORY): promoted to ready for a review-only round (telegram)" "the bot's commit"
 }
 
 for c in "${CASES[@]}"; do

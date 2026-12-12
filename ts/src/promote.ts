@@ -11,11 +11,11 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RepoConfig } from './lib/config.ts';
 import { openEventLog } from './lib/events.ts';
-import { replaceFrontmatterField, storyField } from './lib/frontmatter.ts';
+import { replaceFrontmatterField, setStoryField, storyField } from './lib/frontmatter.ts';
 import { add, commit, pushQuiet, stagedIsEmpty } from './lib/git.ts';
 import { splitCommand } from './launch.ts';
 
-export const USAGE = 'usage: fleet promote <repo> <id> [--by <who>]';
+export const USAGE = 'usage: fleet promote <repo> <id> [--by <who>] [--review-only]';
 
 /** How a drain is started (QUEUE_START_CMD): it must return once the drain
  *  has started, never when it ends (L-33). `{repo}` is the repo's name. */
@@ -44,31 +44,43 @@ export interface PromoteOptions {
   by: string;
   /** Starts the repo's drain; true when it started. */
   startQueue: () => boolean;
+  /** `review_only: 1` beside `ready`: the next launch reviews the head as
+   *  it stands in its first round, with no builder, and removes the key at
+   *  its claim (launch.ts). */
+  reviewOnly?: boolean;
   warn?: (msg: string) => void;
 }
 
 /** A promotion is wanted now (L-39): after its commit it starts a drain. A
  *  drain already running takes the story after its current one, so a
- *  second start is a no-op. `promoted` is false when nothing changed. */
+ *  second start is a no-op. `promoted` is false when nothing changed. A
+ *  review-only promotion needs a head to review: a story no round has
+ *  built has none (L-51). */
 export function promote(cfg: RepoConfig, id: string, o: PromoteOptions): { promoted: boolean; reply: string } {
   if (!storyOk(cfg.root, id)) return { promoted: false, reply: `no such story: ${id}` };
   const running = launcherHas(cfg.root, id);
   if (running !== undefined) return { promoted: false, reply: running };
   const from = storyField(cfg.root, id, 'status');
+  const reviewOnly = o.reviewOnly === true;
+  if (reviewOnly && !/^[1-9][0-9]*$/.test(storyField(cfg.root, id, 'round'))) {
+    return { promoted: false, reply: `${id} has no head to review — no round has built it yet` };
+  }
   const rel = `.stories/${id}.md`;
+  if (reviewOnly) setStoryField(cfg.root, id, 'review_only', '1');
   replaceFrontmatterField(join(cfg.root, rel), 'status', 'ready');
   add(cfg.root, rel);
   if (stagedIsEmpty(cfg.root)) return { promoted: false, reply: `${id} was already ready` };
-  if (commit(cfg.root, `story(${id}): promoted to ready (${o.by})`) !== 0) return { promoted: false, reply: `${id} could not be committed` };
+  const ready = reviewOnly ? 'ready for a review-only round' : 'ready';
+  if (commit(cfg.root, `story(${id}): promoted to ${ready} (${o.by})`) !== 0) return { promoted: false, reply: `${id} could not be committed` };
   pushQuiet(cfg.root);
   const started = o.startQueue();
   const base = storyField(cfg.root, id, 'base');
   openEventLog({ root: cfg.root, repo: cfg.name, subject: id, story: id, epic: base.startsWith('epic/') ? base : undefined, ...(o.warn !== undefined ? { warn: o.warn } : {}) })
-    .mark('promote', { by: o.by, from, result: 'READY', queue: started ? 'started' : 'not started' });
+    .mark('promote', { by: o.by, from, result: 'READY', queue: started ? 'started' : 'not started', ...(reviewOnly ? { review_only: true } : {}) });
   return {
     promoted: true,
     reply: started
-      ? `${id} is ready — a drain is starting, or the one running takes it next`
-      : `${id} is ready — could not start a drain now; the next one picks it up`,
+      ? `${id} is ${ready} — a drain is starting, or the one running takes it next`
+      : `${id} is ${ready} — could not start a drain now; the next one picks it up`,
   };
 }

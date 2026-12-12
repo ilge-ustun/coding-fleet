@@ -49,7 +49,10 @@ have 'recommended' — answer, don't send it to me." So you:
   It does what `/promote` does: `status: ready`, the commit
   `story(<id>): promoted to ready (coordinator, delegated by the human)`, a
   push, and the repo's drain started. It also writes the promotion to the
-  event log.
+  event log. With `--review-only`, when `fleet-verdict` says the head needs
+  only another review (a split, a note, evidence that was wrong), the next
+  launch reviews it with no builder round — that is a promotion too, and
+  yours; never hand the human a `REVIEW_ONLY=1` launch to run (L-51).
 - **Answer** a `.blocked/<id>.md` question when you have a recommended
   option, as `/answer` does: append `## Answer (coordinator, <date>)` and
   the answer, `status: ready`, one commit with any story edit the answer

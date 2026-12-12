@@ -458,6 +458,10 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
   const reviewerKey = storyField(root, storyId, 'reviewer');
   const fallbackReviewer = reviewerKey === 'claude';
   if (reviewerKey !== '' && !fallbackReviewer) warn(`reviewer: '${reviewerKey}' is not a reviewer the fleet knows — codex reviews`);
+  // `fleet promote --review-only` or /review: the first round of this launch
+  // reviews the head as it stands, with no builder; the rounds after it build
+  // as any round does. Removed at the claim, as `reviewer` is (L-51).
+  const reviewOnlyKey = storyField(root, storyId, 'review_only') === '1';
   // Findings live in .review/<id>.md, not only in this process (L-05).
   let reviewText = '';
   if (isFile(reviewFile) && priorFailingReview(readFileSync(reviewFile, 'utf8'))) {
@@ -483,10 +487,11 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
 
   try {
     log(`story ${storyId}`);
-    ev.start('launch', 'launch', { model: builderModel, round_start: roundStart, reviewer: fallbackReviewer ? 'claude' : undefined, reason: resumeAtReview ? 'resumes at its refused review' : undefined });
+    ev.start('launch', 'launch', { model: builderModel, round_start: roundStart, reviewer: fallbackReviewer ? 'claude' : undefined, reason: resumeAtReview ? 'resumes at its refused review' : reviewOnlyKey ? 'promoted for a review-only round' : undefined });
     // not_before was the wait for a refused reviewer; claimed, it is over.
     deleteFrontmatterField(storyFile, 'not_before');
     deleteFrontmatterField(storyFile, 'reviewer');
+    deleteFrontmatterField(storyFile, 'review_only');
     setStatus(storyId, 'in_progress');
     writeFileSync(runFile, runFileStart(storyId, process.pid, formatIsoSeconds(new Date())));
 
@@ -730,14 +735,15 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
       // before the refusal; what that builder said is in this round's
       // evidence already, and so is its TDD handover.
       const resumedRound = resumeAtReview && round === roundStart + 1;
-      const reviewOnlyRound = knobs.reviewOnly === '1' || resumedRound;
+      const reviewOnlyRound = knobs.reviewOnly === '1' || resumedRound || (reviewOnlyKey && round === roundStart + 1);
       if (resumedRound) {
         buildErr = 'skipped';
         buildMsg = isFile(`${evidenceDir}/builder.md`) ? capture(readFileSync(`${evidenceDir}/builder.md`, 'utf8')) : '(resumed: no builder ran this launch)';
         if (isFile(`${evidenceDir}/builder.json`)) builderUsed = builderModelUsed(readFileSync(`${evidenceDir}/builder.json`, 'utf8'));
         log('the reviewer was unavailable last time — reviewing the existing head, no builder round');
-      } else if (knobs.reviewOnly === '1') {
-        // REVIEW_ONLY re-reviews the branch head with no builder round.
+      } else if (reviewOnlyRound) {
+        // REVIEW_ONLY re-reviews the branch head with no builder round; a
+        // story promoted with --review-only does so in its first round.
         buildErr = 'skipped';
         buildMsg = '(REVIEW_ONLY: no builder ran this round; reviewing the existing head)';
         log('REVIEW_ONLY: skipping the builder');
