@@ -147,6 +147,7 @@ The frontmatter:
 | `merged` | `fleet merge` | the merge commit's sha, for `fleet revert` and `fleet status` |
 | `not_before` | the launcher, when a reviewer's provider refused | when the refusal lifts (codex's own reset, else a guess); the queue holds for a `ready` story until then; removed at the claim |
 | `reviewer` | `/fallback` | `claude`: Claude reviews every round of the next launch instead of codex; removed at the claim |
+| `review_only` | `fleet promote --review-only`, `/review` | `1`: the next launch reviews the head as it stands in its first round, with no builder; a round after it builds as any round does; removed at the claim |
 
 The body follows `.stories/TEMPLATE.md`: Symptom, Evidence, Acceptance
 criteria, Known weakness of the instrument, Human verification, Out of
@@ -226,8 +227,8 @@ final        := SPEC  if the reviewer said SPEC
 A FAIL goes back to the builder only with evidence the harness ran. When the
 reviewer says FAIL and `machine_pass` holds, the reason reads `reviewer FAIL
 without evidence` and the story stops at `needs_human` after that round: a
-human reads the review and chooses `REVIEW_ONLY`, a story edit, or another
-round (L-47).
+human reads the review and chooses a review-only round (`fleet promote
+--review-only`, `/review`), a story edit, or another round (L-47).
 
 #### Mutations
 
@@ -434,6 +435,7 @@ it from anywhere; it finds its tree through the link.
 | `fleet lint-story <repo> <id> [--strict]` | | citations against the story's base, AC headings, six ACs at most, legal base |
 | `fleet new-epic <repo> <name>` | | `origin/epic/<name>`, cut from the integration branch |
 | `fleet promote <repo> <id> [--by <who>]` | `/promote <repo> <id>` | into the queue: `status: ready`, one commit, a push, and a drain started. `--by` names who promoted it (`fleet promote` when absent). A status edited by hand waits for the timer or `/run` |
+| `fleet promote <repo> <id> --review-only` | `/review <repo> <id>` | the same, with `review_only: 1`: the next launch reviews the head with no builder in its first round. Only for a story a round has built (L-51) |
 | `fleet run-queue <repo>` · `--all` | `/run` | drain the queue now instead of at the next timer |
 | `fleet launch <repo> <id>` | | one story, one launch; detached, never inside a session; one launch per repo — another exits 75 ([Running a launcher](#running-a-launcher)) |
 | `fleet status <repo> <id>` | `/why <repo> <id>` | the latest round's machine block |
@@ -542,7 +544,7 @@ time is a `start` and an `end` with the same `span`. An instant is a `mark`.
 |---|---|---|
 | `writer` | `write-story`; its start keeps the `intent` | OK, ERROR |
 | `lint` | `lint-story`, for a story in the repo's `.stories/` | PASS, FAIL, and the first error |
-| `promote` · `answer` | `fleet promote`, `/promote` · `/answer`, `/wait`, `/fallback` | READY |
+| `promote` · `answer` | `fleet promote`, `/promote`, `/review` (with `review_only`) · `/answer`, `/wait`, `/fallback` | READY |
 | `epic` | `new-epic` | CREATED, and the sha |
 | `queue` | `run-queue`: `pickup` (with `ready_since` and `wait_s`), `drain`, `held` | |
 | `launch` · `install` · `round` | `launch` | the verdict, BLOCKED, UNAVAILABLE, BUILDER_REFUSED, DIED, KILLED |
@@ -957,7 +959,7 @@ Fleet-level, `${X:-default}` in the code, set in the caller's environment:
 | `BASELINE_FIXES` | 2 | times a round's RED baseline goes back to its builder's session with the RED logs before the reviewer runs; 0 fails the round on it at once |
 | `TDD_FIXES` | 2 | times the tdd check hands the builder's pairs that are not RED back to its session before the reviewer runs; 0 hands nothing back, and the verdict reads them |
 | `AGENT_TIMEOUT` | 1800 | seconds per agent call; a hung agent is killed and the story goes to a human. The queue's unit sets 3600 (`systemd/fleet-queue@.service`) |
-| `REVIEW_ONLY` | 0 | 1 re-reviews the head without a builder — for a `needs_human` that was a spec defect |
+| `REVIEW_ONLY` | 0 | 1 re-reviews the head without a builder, in every round of a launch run by hand; the queue's way is `review_only` in the story (`fleet promote --review-only`, `/review`) |
 | `REVIEWER_RETRY_MIN` | 60 | minutes until a refused review is tried again when no reset time is known |
 | `FALLBACK_REVIEWER_MODEL` | `opus` | the model Claude reviews with after `/fallback` |
 | `LAUNCH_MIN_FREE_MB` | 2500 | the memory (`MemAvailable`) a drain needs before it launches a story; below it the drain leaves the repo to its next one, saying so. One lane peaked at 1.8 GB. 0 turns the guard off; `FLEET_MEMINFO` is the file it reads (default `/proc/meminfo`) |

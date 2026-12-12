@@ -65,10 +65,19 @@ checkout, which is usually `develop`):
 2. **Bounded domain.** Every acceptance criterion ranges over a set it
    names. An unquantified *every*, *all* or *any* in an AC heading is a
    scope declaration the reviewer will read literally (L-20).
-3. **One named mutation per AC.** Each `**ACn — …**` says which instrument
-   proves it and which change to which file turns that instrument red. An
-   AC whose instrument cannot go red is worse than none: the machine vetoes
-   a surviving mutation.
+3. **A row that goes red for every clause.** Each `**ACn — …**` says which
+   instrument proves it and which change to which file turns that
+   instrument red. An AC whose instrument cannot go red is worse than none:
+   the machine vetoes a surviving mutation. Then do the reviewer's work on
+   paper: read the bold sentence clause by clause ("waits", "in order",
+   "inside", "rounded", "once", "keeps"), and for each one name the change
+   a developer could make that breaks it and the row whose assertion fails.
+   Check the row's data can tell them apart — a sum already exact shows no
+   rounding, a request only too large shows no order of checks, POSTs
+   checked after the held one is answered show no waiting. A clause with no
+   such row: add the assertion to the row, or cut the clause and say so
+   under Known weakness. In gas 039–057, 17 of the 19 rounds a mutation
+   survived were a clause the story's own rows did not check (L-50).
 4. **Citations.** `path:line` must exist on the base at that line. The lint
    checks this against the base; a hand edit can rot one.
 5. **Known weakness** states what the criteria do not establish — what is
@@ -136,7 +145,10 @@ A story with five criteria over a whole file took eight rounds; two bounded
 criteria passed first time. If the draft is wide, split it: ids are cheap.
 Six criteria at most — `fleet lint-story` refuses a seventh (case 191): with
 opus, a story of seven or more took 5.8 rounds and $14.63 to land. Aim at
-three or four: they took 1.1 rounds and $3.6; six took 2.0 and $6.41.
+two or three. Since round 1 is sonnet's (gas 039–057, 11–12 Dec 2026), six
+of the seven stories that passed in round 1 had two or three criteria and
+about 2,550 words; nine of the eleven that took more rounds had four or
+five, and about 3,700 words (048: 6,078).
 
 How to get there, from gas-whatsapp-flow 030–034 (11 Dec 2026: a nine-AC
 skeleton took nine rounds, a six-AC view three, a four-AC API one):
@@ -146,7 +158,8 @@ skeleton took nine rounds, a six-AC view three, a four-AC API one):
   "one conversation", "the reply" are three stories, not one. Name the
   next stories under Out of scope in the intent.
 - **Rows inside an AC, not more ACs.** Every exact text, request field,
-  order and count is a row; one AC may hold many rows.
+  order and count is a row; one AC may hold many rows. A row is not free:
+  each clause of the sentence it leaves unasserted is a surviving mutation.
 - **State an ordering rule once, with its rows.** Races (a newer request
   makes an older answer stale; a 401 always shows the login) get one
   general rule and an explicit row per order a reviewer could choose, or

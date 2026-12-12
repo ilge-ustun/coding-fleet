@@ -411,6 +411,17 @@ describe('dispatch', () => {
     expect(h).toContain('/wait <repo> <id>');
     expect(h).toContain('/fallback <repo> <id>');
   });
+  it('/review: /promote for a review-only round — review_only: 1, only for a story a round has built', () => {
+    expect(dispatch(ctx(), '/review t 900')).toBe('900 has no head to review — no round has built it yet');
+    writeFileSync(join(root, '.stories', '900.md'), '---\nstatus: needs_human\nround: 4\n---\n\n# Story 900: fixture\n');
+    git('add', '.'); git('commit', '-q', '-m', 'four rounds');
+    expect(dispatch(ctx(), '/review t 900')).toBe('900 is ready for a review-only round — a drain is starting, or the one running takes it next');
+    const story = readFileSync(join(root, '.stories', '900.md'), 'utf8');
+    expect(story).toContain('\nstatus: ready\n');
+    expect(story).toContain('\nreview_only: 1\n');
+    expect(git('log', '-1', '--format=%s')).toBe('story(900): promoted to ready for a review-only round (telegram)');
+    expect(dispatch(ctx(), '/help')).toContain('/review <repo> <id>');
+  });
   it('/revert reports what fleet revert said, colours stripped, then the verdict', () => {
     expect(dispatch(ctx(), '/revert t 900')).toBe('ran revert t 900!\n900 reverted');
     expect(dispatch(ctx(), '/revert t 901')).toBe('no such story: 901');

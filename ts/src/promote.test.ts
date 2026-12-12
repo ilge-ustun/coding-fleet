@@ -57,6 +57,32 @@ describe('promote', () => {
     ]);
   });
 
+  // A review with no builder round was an environment variable on a launch,
+  // which a coordinator may not start (L-51): now it is a key beside
+  // `ready`, which the launcher reads and removes at its claim.
+  it('reviewOnly: review_only: 1 beside ready, a commit and a reply that say so, and the mark', () => {
+    writeFileSync(join(root, '.stories', '900.md'), '---\nstatus: needs_human\nround: 4\nbase: epic/x\n---\n\n# Story 900: t\n');
+    git('commit', '-qam', 'four rounds');
+    const r = promote(cfg(), '900', { by: 'coordinator', reviewOnly: true, startQueue: () => true });
+    expect(r).toEqual({ promoted: true, reply: '900 is ready for a review-only round — a drain is starting, or the one running takes it next' });
+    const text = readFileSync(join(root, '.stories', '900.md'), 'utf8');
+    expect(text).toContain('\nstatus: ready\n');
+    expect(text).toContain('\nreview_only: 1\n');
+    expect(git('log', '-1', '--format=%s')).toBe('story(900): promoted to ready for a review-only round (coordinator)');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(readEvents(readFileSync(join(root, EVENTS_FILE), 'utf8'))).toMatchObject([
+      { pass: 'promote', event: 'mark', story: '900', by: 'coordinator', from: 'needs_human', result: 'READY', review_only: true },
+    ]);
+    expect(promote(cfg(), '900', { by: 'x', reviewOnly: true, startQueue: () => true })).toEqual({ promoted: false, reply: '900 was already ready' });
+  });
+
+  it('reviewOnly refuses a story no round has built: there is no head to review', () => {
+    const none = (): boolean => { throw new Error('no drain may start'); };
+    expect(promote(cfg(), '900', { by: 'x', reviewOnly: true, startQueue: none })).toEqual({ promoted: false, reply: '900 has no head to review — no round has built it yet' });
+    expect(readFileSync(join(root, '.stories', '900.md'), 'utf8')).not.toContain('review_only');
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
   it('a drain that cannot start still promotes, and says the next one takes it', () => {
     expect(promote(cfg(), '900', { by: 'x', startQueue: () => false }).reply).toBe('900 is ready — could not start a drain now; the next one picks it up');
   });

@@ -348,6 +348,7 @@ const HELP = [
   '',
   'Move a story on',
   '/promote <repo> <id> — draft to ready, and a drain starts',
+  '/review <repo> <id> — ready again, its head reviewed first with no builder round, and a drain starts',
   '/answer <repo> <id> <text> — answer a blocked story and requeue it',
   '/wait <repo> <id> — a refused review: resume it after the reset; the queue holds for it',
   '/fallback <repo> <id> — a refused review: Claude reviews it at the next drain (a weaker check)',
@@ -402,9 +403,9 @@ function cmdWhy(cfg: RepoConfig, id: string): string {
 }
 
 /** /promote: src/promote.ts, the path `fleet promote` takes too, with the
- *  command /run uses to start the drain. */
-function cmdPromote(c: BotContext, cfg: RepoConfig, id: string): string {
-  return promote(cfg, id, { by: 'telegram', startQueue: () => startQueue(c, cfg.name), warn: c.deps.io.warn }).reply;
+ *  command /run uses to start the drain. /review is `--review-only`. */
+function cmdPromote(c: BotContext, cfg: RepoConfig, id: string, reviewOnly = false): string {
+  return promote(cfg, id, { by: 'telegram', reviewOnly, startQueue: () => startQueue(c, cfg.name), warn: c.deps.io.warn }).reply;
 }
 
 /** An `answer` mark: the story is ready again by a human's word. */
@@ -552,7 +553,7 @@ function dispatchRaw(c: BotContext, text: string): string {
     case '/run': return cmdRun(c, cmd.repo);
     case '/help': case '/start': return cmdHelp(c);
     case '/repo': case '/repos': return cmdRepo(c);
-    case '/status': case '/status-all': case '/why': case '/promote': case '/answer': case '/wait': case '/fallback': case '/revert': case '/merge': case '/testdeploy': break;
+    case '/status': case '/status-all': case '/why': case '/promote': case '/review': case '/answer': case '/wait': case '/fallback': case '/revert': case '/merge': case '/testdeploy': break;
     default: return cmdHelp(c);
   }
   const r = resolveRepo(c, cmd);
@@ -571,6 +572,7 @@ function dispatchRaw(c: BotContext, text: string): string {
       case '/status-all': return cmdStatus(c, cfg, true);
       case '/why': return cmdWhy(cfg, r.arg);
       case '/promote': return locked(() => cmdPromote(c, cfg, r.arg));
+      case '/review': return locked(() => cmdPromote(c, cfg, r.arg, true));
       case '/answer': return r.rest !== '' ? locked(() => cmdAnswer(c, cfg, r.arg, r.rest)) : 'usage: /answer <repo> <id> <text>';
       case '/wait': return locked(() => cmdWait(c, cfg, r.arg));
       case '/fallback': return locked(() => cmdFallback(c, cfg, r.arg));

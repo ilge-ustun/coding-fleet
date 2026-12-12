@@ -2645,20 +2645,26 @@ case_102_builder_sees_the_reviewers_attack() {
 # round 1 failed on a locator its test created and never asserted, which
 # the story's own item would have shown red in seconds; 114 round 1 failed
 # on an item no implementation could make red, which the builder found only
-# in round 2 and then blocked on. The rules now have it apply one item per
-# criterion, see the test go red, undo it, and block when the story's own
-# instrument cannot show the item. Red while rules.md does not say so.
+# in round 2 and then blocked on. The rules had it apply one item per
+# criterion by hand. L-50 (12 Dec): an item the builder did not pick still
+# reached the reviewer as a surviving mutation (gas 044's O6, a fixture
+# whose sum was already exact), so each item is now a tdd- pair of its own,
+# which the tdd check runs before the reviewer and hands back while it
+# stays green; an item only a browser spec catches is still checked by
+# hand, and a story whose own instrument cannot show an item is still a
+# question. Red while rules.md asks for one item, or for none.
 case_156_builder_checks_the_storys_red_list() {
-  CASE="156 the builder's rules have it apply one of each criterion's Goes-red items"; fixture c156
+  CASE="156 the builder's rules make each criterion's Goes-red item a tdd- pair"; fixture c156
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_VITEST=pass
   assert_eq "$(calls claude)" 2 "two rounds ran"
   local n
   for n in 1 2; do
-    assert_grep 'take ONE item per criterion' "$TRACE/claude-prompt-$n" "round $n: one item per criterion"
-    assert_grep 'not the change your tdd- patch for' "$TRACE/claude-prompt-$n" "round $n: one the tdd- patch does not already prove"
-    assert_grep 'cheapest to run' "$TRACE/claude-prompt-$n" "round $n: the cheapest of the rest"
-    assert_grep 'undo the change .*Commit nothing from' "$TRACE/claude-prompt-$n" "round $n: nothing committed from it"
-    assert_grep 'the story claims more than that$' "$TRACE/claude-prompt-$n" "round $n: and a story that claims too much is a question"
+    assert_grep 'Hand every item over as a tdd- pair of its own' "$TRACE/claude-prompt-$n" "round $n: every item, a pair of its own"
+    assert_grep 'the selector of the row the story says' "$TRACE/claude-prompt-$n" "round $n: the row's selector"
+    assert_not_grep 'take ONE item per criterion' "$TRACE/claude-prompt-$n" "round $n: no longer one item"
+    assert_grep 'An item only a browser spec can catch' "$TRACE/claude-prompt-$n" "round $n: a browser-only item by hand"
+    assert_grep 'committing nothing from it' "$TRACE/claude-prompt-$n" "round $n: nothing committed from it"
+    assert_grep 'the story claims more than that instrument can show' "$TRACE/claude-prompt-$n" "round $n: and a story that claims too much is a question"
   done
 }
 
@@ -3609,7 +3615,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_193_effort case_194_no_user_settings case_195_builder_budget
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
        case_198_writer_security_as_allowlist case_199_dashboard_planned
-       case_200_baseline_unrun_tests case_201_baseline_vitest_status)
+       case_200_baseline_unrun_tests case_201_baseline_vitest_status
+       case_202_writer_claims_have_rows case_204_promote_review_only)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6221,6 +6228,73 @@ case_200_baseline_unrun_tests() {
 case_201_baseline_vitest_status() {
   baseline_case c201 "201 vitest exits 1 with every test passed: baseline test RED" 'baseline: test RED' FAKE_VITEST=unhandled
   assert_grep '^\[fleet\] the test command exited 1' "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log says why"
+}
+
+# gas-whatsapp-flow 039-057 (12 Dec 2026): in 17 of the 19 rounds a
+# mutation survived, the story's sentence claimed a behaviour, the code had
+# it, and the row the story prescribed did not assert it. The writer now
+# gives each clause of a criterion's sentence its own "Goes red when" item
+# naming the row that fails, and aims at two or three criteria (L-50). Red
+# while the writer's prompt says neither.
+case_202_writer_claims_have_rows() {
+  CASE="202 the writer's prompt maps each claim of a criterion to a row that goes red"; fixture c202
+  git -C "$REPO" push -q origin base:epic/test
+  local out rc
+  out="$( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+          bash "$FLEET/fleet" write-story t 951 "the reply keeps the draft" --base epic/test 2>&1 )"; rc=$?
+  assert_eq "$rc" 0 "the draft is written"
+  assert_grep 'clause by clause' "$TRACE/claude-prompt-1" "each clause of the sentence"
+  assert_grep 'the row whose assertion fails' "$TRACE/claude-prompt-1" "is caught by a named row"
+  assert_grep 'aim at two or three acceptance criteria' "$TRACE/claude-prompt-1" "the size"
+  assert_not_grep 'rows are cheap' "$TRACE/claude-prompt-1" "rows are not free"
+}
+
+# A review with no builder round was REVIEW_ONLY=1 on a launch, and a
+# coordinator starts no launcher, so in gas 048 and 057 the human ran it
+# by hand. `fleet promote --review-only` and /review leave `review_only: 1`
+# beside `ready`; the queue's launch removes it at the claim and reviews
+# the head with no builder in its first round, and a round after that
+# builds as any round does. Only a story a round has built has a head to
+# review. Red while promote has no --review-only (204, 204c), while the
+# launcher ignores the key (204, 204b), and while the bot has no /review
+# (204d).
+case_204_promote_review_only() {
+  CASE="204 fleet promote --review-only: the next launch reviews the head with no builder round"; fixture c204
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  assert_eq "$(field status)" needs_human "first run stopped"
+  promote_run "$STORY" --review-only --by "coordinator, delegated by the human"
+  assert_eq "$PRC" 0 "exit code"
+  assert_eq "$(field review_only)" 1 "the key"
+  assert_eq "$(git -C "$REPO" log -1 --format=%s)" "story($STORY): promoted to ready for a review-only round (coordinator, delegated by the human)" "the commit says so"
+  run "$STORY" FAKE_BUILDER=nocommit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(calls claude)" 1 "builder did not run again"
+  assert_eq "$(calls codex)"  2 "reviewer ran again"
+  assert_eq "$(field status)" done "verdict computed on the existing head"
+  assert_eq "$(field review_only)" "" "the key went at the claim"
+  assert_grep 'REVIEW_ONLY' "$REPO/.review/$STORY.md" "the round says no builder ran"
+
+  CASE="204b a review-only round that fails: the round after it builds"; fixture c204b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  promote_run "$STORY" --review-only
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_PROBES=red MAX_ROUNDS=2
+  assert_eq "$(calls claude)" 2 "one more builder call, in round 3"
+  assert_eq "$(calls codex)"  3 "rounds 2 and 3 reviewed"
+  assert_eq "$(field round)" 3 "two rounds this launch"
+
+  CASE="204c --review-only on a story no round has built is refused"; fixture c204c draft
+  promote_run "$STORY" --review-only
+  assert_eq "$PRC" 1 "exit code"
+  assert_contains "$(cat "$PLOG")" "$STORY has no head to review" "says why"
+  assert_eq "$(field status)" draft "untouched"
+  assert_eq "$(field review_only)" "" "no key"
+
+  CASE="204d /review takes the same path, by telegram"; fixture c204d
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL MAX_ROUNDS=1
+  update 204 42 "/review t $STORY"
+  bot poll
+  assert_eq "$(field status)" ready "ready again"
+  assert_eq "$(field review_only)" 1 "the key"
+  assert_eq "$(git -C "$REPO" log -1 --format=%s)" "story($STORY): promoted to ready for a review-only round (telegram)" "the bot's commit"
 }
 
 for c in "${CASES[@]}"; do

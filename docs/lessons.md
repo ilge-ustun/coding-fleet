@@ -1081,3 +1081,70 @@ worker as GREEN; that gap is open in `docs/operations.md`.
 
 **Enforced by:** `case_200_baseline_unrun_tests`; the exit status by
 `case_201_baseline_vitest_status`; the rule by `baseline.test.ts`.
+
+## Found by gas 039–057 — stories whose rows did not check their own claims (12 Dec)
+
+### L-50 — the sentence claimed it, the code did it, the story's row did not check it
+
+**What happened:** gas-whatsapp-flow 039–057 (11–12 Dec 2026). Ten of
+those stories stopped at `needs_human`, each at the two-round ceiling
+and each on a reason the harness ran. 25 rounds failed; 17 on surviving
+mutations alone, usually one. In 17 of the 19 rounds with a surviving
+mutation, the reviewer's finding had one shape: the story says X, the
+code at HEAD does X, and the row the story prescribes does not assert X.
+056's AC3 said the edit "waits" while a POST of null is held; its row E3
+checked the POSTs only after the held one was answered. 044 listed O6 as
+the row that goes red without the rounding, and its fixture O already
+summed exactly. 047 said "the order is 415, 413, 400", and no row sent a
+request both too large and of the wrong type. The builder wrote the rows
+as prescribed; the reviewer mutated the sentence. Every fix the
+coordinator made at a stop was a story edit. Six of the seven stories
+that passed in round 1 had two or three criteria; nine of the eleven
+that took more had four or five, at 3,300–6,000 words.
+
+**Lesson:** a story's sentence and its rows are two specifications, and
+the reviewer holds the builder to the larger one. A clause no row catches
+is a round already lost. The writer can find it before anything is
+built: for each clause, the change that breaks it and the row that fails.
+
+**Prevention:** the writer's prompt and the fleet-story skill give each
+clause of a criterion's sentence its own "Goes red when" item naming the
+row whose assertion fails, check that the row's data can tell the two
+apart, and cut a clause no row can catch into Known weakness. They aim at
+two or three criteria, and no longer call rows cheap. The builder hands
+every "Goes red when" item over as a tdd- pair of its own, which the tdd
+check runs before the reviewer and hands back while it stays green,
+instead of checking one item per criterion by hand.
+
+**Enforced by:** `case_202_writer_claims_have_rows` and
+`case_156_builder_checks_the_storys_red_list` (text checks of the rendered
+writer and builder prompts).
+
+## Found by gas 048 and 057 — a decision delegated, a launch kept by hand (12 Dec)
+
+### L-51 — a review-only round only a human could start
+
+**What happened:** gas-whatsapp-flow 048 (11 Dec 2026) and 057 (12 Dec).
+Each stopped at `needs_human` a second time; the coordinator split the
+failing part into a new story (051, 058), and what was left on the head
+needed one more review with no builder. That was `REVIEW_ONLY=1` on a
+launch, and a coordinator may start no launcher, so the story was held at
+`needs_human` until the human ran it by hand: 14 minutes for 048, 25 for
+057. Both passed in that round. The variable also held for every round of
+the launch, so a review that failed would have been followed by a second
+review of the same head.
+
+**Lesson:** a choice the human delegated must not need the human's hands
+to carry out. What the coordinator may decide, the queue must be able to
+run.
+
+**Prevention:** `fleet promote <repo> <id> --review-only` and `/review`
+write `review_only: 1` beside `ready`, in the same commit. The launcher
+reads the key and removes it at the claim, as it does `reviewer`; the
+first round of that launch reviews the head with no builder, and a round
+after it builds as any round does. A story no round has built has no head
+to review and is refused. `fleet-verdict` and `fleet-coordinate` name it
+as the coordinator's move.
+
+**Enforced by:** `case_204_promote_review_only`; `promote.test.ts` and
+`telegram.test.ts`.

@@ -1,8 +1,10 @@
-// fleet promote <repo> <id> [--by <who>] — a story to ready, committed and
-// pushed, and the repo's drain started: what /promote does from the phone
-// (src/promote.ts), at a terminal. --by names who promoted it in the commit
-// and the event (`fleet promote` when absent): the coordinator's is
-// `coordinator, delegated by the human`.
+// fleet promote <repo> <id> [--by <who>] [--review-only] — a story to ready,
+// committed and pushed, and the repo's drain started: what /promote does
+// from the phone (src/promote.ts), at a terminal. --by names who promoted it
+// in the commit and the event (`fleet promote` when absent): the
+// coordinator's is `coordinator, delegated by the human`. --review-only is
+// what /review does: the next launch reviews the story's head with no
+// builder in its first round.
 //
 // Under the fleet lock, as the bot's commands are. QUEUE_START_CMD starts
 // the drain (`systemctl --user start --no-block fleet-queue@{repo}.service`
@@ -21,9 +23,15 @@ import { QUEUE_START_DEFAULT, USAGE, promote, queueStartArgv } from '../promote.
 const FLEET_HOME = resolve(import.meta.dirname, '../../..');
 
 function main(argv: readonly string[]): number {
-  const [repo, id, flag, who, ...extra] = argv;
-  if (repo === undefined || id === undefined || extra.length > 0) throw new Die(USAGE);
-  if (flag !== undefined && (flag !== '--by' || who === undefined || who === '')) throw new Die(USAGE);
+  const [repo, id, ...flags] = argv;
+  if (repo === undefined || id === undefined) throw new Die(USAGE);
+  let who: string | undefined;
+  let reviewOnly = false;
+  for (let i = 0; i < flags.length; i += 1) {
+    if (flags[i] === '--review-only' && !reviewOnly) reviewOnly = true;
+    else if (flags[i] === '--by' && who === undefined && (flags[i + 1] ?? '') !== '') who = flags[(i += 1)];
+    else throw new Die(USAGE);
+  }
   const cfg = loadRepo(FLEET_HOME, repo);
   const lockWait = Number(process.env['FLEET_LOCK_WAIT'] || '120');
   const startQueue = (): boolean => {
@@ -31,7 +39,7 @@ function main(argv: readonly string[]): number {
     return cmd !== undefined && runSync(cmd, args).status === 0;
   };
   const r = withFleetLock(cfg.root, lockWait, () => warn('waited for the fleet lock — going ahead'), () =>
-    promote(cfg, id, { by: who ?? 'fleet promote', startQueue, warn }));
+    promote(cfg, id, { by: who ?? 'fleet promote', reviewOnly, startQueue, warn }));
   writeSync(1, `${r.reply}\n`);
   return r.promoted || r.reply.endsWith('was already ready') ? 0 : 1;
 }
