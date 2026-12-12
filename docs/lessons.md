@@ -1111,7 +1111,11 @@ built: for each clause, the change that breaks it and the row that fails.
 clause of a criterion's sentence its own "Goes red when" item naming the
 row whose assertion fails, check that the row's data can tell the two
 apart, and cut a clause no row can catch into Known weakness. They aim at
-two or three criteria, and no longer call rows cheap.
+two or three criteria, and no longer call rows cheap. The builder hands
+every "Goes red when" item over as a tdd- pair of its own, which the tdd
+check runs before the reviewer and hands back while it stays green,
+instead of checking one item per criterion by hand.
 
-**Enforced by:** `case_202_writer_claims_have_rows` (a text check of the
-rendered writer prompt).
+**Enforced by:** `case_202_writer_claims_have_rows` and
+`case_156_builder_checks_the_storys_red_list` (text checks of the rendered
+writer and builder prompts).

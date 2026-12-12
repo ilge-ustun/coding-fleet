@@ -2,7 +2,8 @@ Rules that override anything you infer:
 - TDD is mandatory. Write the failing test, run it, SEE IT FAIL, then implement.
   A test never observed red is not a test.
   Hand that observation to the harness instead of only describing it. For each
-  acceptance criterion, write two files in .review-out/mutations/ :
+  acceptance criterion, and for each change the story lists under it as
+  "Goes red when", write two files in .review-out/mutations/ :
     ACn-tdd-<slug>.patch   the smallest change that removes the behaviour your
                            test claims. Produce it with `git diff` from your
                            working tree, and produce it LAST, after your final
@@ -61,18 +62,18 @@ Rules that override anything you infer:
     ACn has no mutation            no patch at all for that criterion
     probe <name> RED               the reviewer's probe found a regression
 - The story says, under each criterion, which changes make its instrument go
-  red ("Goes red when …"). The reviewer writes its mutations from that list,
-  so an item your tests do not catch is the FAIL it will find. Before you
-  hand over, take ONE item per criterion: not the change your tdd- patch for
-  it already records, when the list has another, and of the rest the
-  cheapest to run, one a vitest test catches over one that needs a browser
-  spec. Make that change in your tree, run that criterion's test, see it go
-  red, and undo the change (`git checkout -- <files>`). Commit nothing from
-  this check. If the item stays green, your test does not assert what the
-  criterion claims: fix the test. If it stays green with the instrument
-  exactly as the story prescribes it, the story claims more than that
-  instrument can show, which is a decision the story does not answer: write
-  .blocked/{{STORY_ID}}.md.
+  red ("Goes red when …"). The reviewer writes its mutations from that list
+  and from the criterion's sentence, so an item your tests do not catch is
+  the FAIL it will find. Hand every item over as a tdd- pair of its own —
+  the patch that makes that change, the selector of the row the story says
+  fails — so the harness runs each one before the reviewer does and hands
+  back any that stays green. An item only a browser spec can catch is the
+  exception: make that change in your tree, run the spec, see it go red,
+  and undo it (`git checkout -- <files>`), committing nothing from it. If an
+  item stays green, your test does not assert what the criterion claims:
+  fix the test. If it stays green with the instrument exactly as the story
+  prescribes it, the story claims more than that instrument can show, which
+  is a decision the story does not answer: write .blocked/{{STORY_ID}}.md.
 - One task, one commit.
 - Before branching on a value to decide which of two mechanisms delivers an
   outcome, check the value tells the cases apart. One that is absent both when

@@ -2645,20 +2645,26 @@ case_102_builder_sees_the_reviewers_attack() {
 # round 1 failed on a locator its test created and never asserted, which
 # the story's own item would have shown red in seconds; 114 round 1 failed
 # on an item no implementation could make red, which the builder found only
-# in round 2 and then blocked on. The rules now have it apply one item per
-# criterion, see the test go red, undo it, and block when the story's own
-# instrument cannot show the item. Red while rules.md does not say so.
+# in round 2 and then blocked on. The rules had it apply one item per
+# criterion by hand. L-50 (12 Dec): an item the builder did not pick still
+# reached the reviewer as a surviving mutation (gas 044's O6, a fixture
+# whose sum was already exact), so each item is now a tdd- pair of its own,
+# which the tdd check runs before the reviewer and hands back while it
+# stays green; an item only a browser spec catches is still checked by
+# hand, and a story whose own instrument cannot show an item is still a
+# question. Red while rules.md asks for one item, or for none.
 case_156_builder_checks_the_storys_red_list() {
-  CASE="156 the builder's rules have it apply one of each criterion's Goes-red items"; fixture c156
+  CASE="156 the builder's rules make each criterion's Goes-red item a tdd- pair"; fixture c156
   run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=FAIL FAKE_VITEST=pass
   assert_eq "$(calls claude)" 2 "two rounds ran"
   local n
   for n in 1 2; do
-    assert_grep 'take ONE item per criterion' "$TRACE/claude-prompt-$n" "round $n: one item per criterion"
-    assert_grep 'not the change your tdd- patch for' "$TRACE/claude-prompt-$n" "round $n: one the tdd- patch does not already prove"
-    assert_grep 'cheapest to run' "$TRACE/claude-prompt-$n" "round $n: the cheapest of the rest"
-    assert_grep 'undo the change .*Commit nothing from' "$TRACE/claude-prompt-$n" "round $n: nothing committed from it"
-    assert_grep 'the story claims more than that$' "$TRACE/claude-prompt-$n" "round $n: and a story that claims too much is a question"
+    assert_grep 'Hand every item over as a tdd- pair of its own' "$TRACE/claude-prompt-$n" "round $n: every item, a pair of its own"
+    assert_grep 'the selector of the row the story says' "$TRACE/claude-prompt-$n" "round $n: the row's selector"
+    assert_not_grep 'take ONE item per criterion' "$TRACE/claude-prompt-$n" "round $n: no longer one item"
+    assert_grep 'An item only a browser spec can catch' "$TRACE/claude-prompt-$n" "round $n: a browser-only item by hand"
+    assert_grep 'committing nothing from it' "$TRACE/claude-prompt-$n" "round $n: nothing committed from it"
+    assert_grep 'the story claims more than that instrument can show' "$TRACE/claude-prompt-$n" "round $n: and a story that claims too much is a question"
   done
 }
 
