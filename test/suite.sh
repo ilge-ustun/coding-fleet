@@ -3609,7 +3609,8 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_193_effort case_194_no_user_settings case_195_builder_budget
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
        case_198_writer_security_as_allowlist case_199_dashboard_planned
-       case_200_baseline_unrun_tests case_201_baseline_vitest_status)
+       case_200_baseline_unrun_tests case_201_baseline_vitest_status
+       case_202_writer_claims_have_rows)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6221,6 +6222,25 @@ case_200_baseline_unrun_tests() {
 case_201_baseline_vitest_status() {
   baseline_case c201 "201 vitest exits 1 with every test passed: baseline test RED" 'baseline: test RED' FAKE_VITEST=unhandled
   assert_grep '^\[fleet\] the test command exited 1' "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log says why"
+}
+
+# gas-whatsapp-flow 039-057 (12 Dec 2026): in 17 of the 19 rounds a
+# mutation survived, the story's sentence claimed a behaviour, the code had
+# it, and the row the story prescribed did not assert it. The writer now
+# gives each clause of a criterion's sentence its own "Goes red when" item
+# naming the row that fails, and aims at two or three criteria (L-50). Red
+# while the writer's prompt says neither.
+case_202_writer_claims_have_rows() {
+  CASE="202 the writer's prompt maps each claim of a criterion to a row that goes red"; fixture c202
+  git -C "$REPO" push -q origin base:epic/test
+  local out rc
+  out="$( cd "$FX" && env PATH="$(FAKES)" FAKE_TRACE_DIR="$TRACE" FAKE_STORY_ID=951 FAKE_BUILDER=story \
+          bash "$FLEET/fleet" write-story t 951 "the reply keeps the draft" --base epic/test 2>&1 )"; rc=$?
+  assert_eq "$rc" 0 "the draft is written"
+  assert_grep 'clause by clause' "$TRACE/claude-prompt-1" "each clause of the sentence"
+  assert_grep 'the row whose assertion fails' "$TRACE/claude-prompt-1" "is caught by a named row"
+  assert_grep 'aim at two or three acceptance criteria' "$TRACE/claude-prompt-1" "the size"
+  assert_not_grep 'rows are cheap' "$TRACE/claude-prompt-1" "rows are not free"
 }
 
 for c in "${CASES[@]}"; do

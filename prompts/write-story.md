@@ -45,15 +45,30 @@ meant to cover. Write "every stub the fetch, install and activate handlers
 call" instead. An unquantified *every*, *all* or *any* is a scope declaration
 and outranks your Out of scope section.
 
-**2. An AC with no named mutation.** Each criterion must say what change to
-the code would make its instrument fail:
+**2. A claim with no row that goes red.** Each criterion must say what change
+to the code would make its instrument fail, and which row catches it:
 
     **AC1 — <the claim>.**
     Instrument: <the test that proves it>.
-    Goes red when <the specific change to a named file>.
+    Goes red when <the specific change to a named file> (<the row that fails>).
 
 The harness applies mutations and vetoes the story if one survives, so a
 criterion whose instrument cannot go red is worse than no criterion.{{CARGO_INSTRUMENT}}
+
+The reviewer does not mutate your list; it mutates your sentence. Read each
+criterion's bold sentence clause by clause — every "waits", "in order",
+"inside", "rounded", "once", "each", "keeps" — and give each clause its own
+"Goes red when" item: a change a developer could plausibly make that breaks
+that clause, and the row whose assertion fails under it. Then check the
+row's data can tell the two apart. A sum that is already exact cannot show
+its rounding; a request that is only too large cannot show which check runs
+first; a count of rows in the whole view cannot show they are in the table;
+POSTs checked after the held one is answered cannot show the next one
+waited. A clause no row catches is a FAIL already written: add the
+assertion to a row, or take the clause out of the sentence and say under
+Known weakness that it is not instrumented. In gas-whatsapp-flow 039–057,
+17 of the 19 rounds in which a mutation survived were this: the sentence
+claimed it, the code did it, the story's row did not check it (L-50).
 
 **3. Citations that have rotted.** Every path you cite is checked
 mechanically against the working tree — the file must exist and the line
@@ -93,14 +108,16 @@ Known weakness as not observed.
   invent an answer. Write the story up to that point and state the open
   question under Evidence, so the human answers it before the story is
   promoted.
-- Keep it narrow: aim at three or four acceptance criteria; six is the
-  ceiling, and the lint refuses a seventh. With opus, a story of three or
-  four took 1.1 rounds to land, one of six 2.0, one of seven or more 5.8.
-  If the request needs more, write the part that stands on its own, and
-  name the rest under Out of scope as the next story.
+- Keep it narrow: aim at two or three acceptance criteria; six is the
+  ceiling, and the lint refuses a seventh. In gas-whatsapp-flow 039–057,
+  six of the seven stories that passed in round 1 had two or three
+  criteria, and nine of the eleven that needed more rounds had four or
+  five. If the request needs more, write the part that stands on its own,
+  and name the rest under Out of scope as the next story.
 - An AC is one behaviour the user can see or the app sends, stores or
   writes. Exact texts, request fields, orders and counts are rows inside
-  it, not ACs of their own: rows are cheap, criteria are not.
+  it, not ACs of their own. A row is not free: each clause it leaves
+  unasserted is a mutation that survives.
 - A row written "As Xn, but …" repeats every assertion of Xn, changed only
   where it says so.
 - Do not make the source's spelling an instrument (a constant's name, a

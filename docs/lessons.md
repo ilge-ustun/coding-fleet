@@ -1081,3 +1081,37 @@ worker as GREEN; that gap is open in `docs/operations.md`.
 
 **Enforced by:** `case_200_baseline_unrun_tests`; the exit status by
 `case_201_baseline_vitest_status`; the rule by `baseline.test.ts`.
+
+## Found by gas 039–057 — stories whose rows did not check their own claims (12 Dec)
+
+### L-50 — the sentence claimed it, the code did it, the story's row did not check it
+
+**What happened:** gas-whatsapp-flow 039–057 (11–12 Dec 2026). Ten of
+those stories stopped at `needs_human`, each at the two-round ceiling
+and each on a reason the harness ran. 25 rounds failed; 17 on surviving
+mutations alone, usually one. In 17 of the 19 rounds with a surviving
+mutation, the reviewer's finding had one shape: the story says X, the
+code at HEAD does X, and the row the story prescribes does not assert X.
+056's AC3 said the edit "waits" while a POST of null is held; its row E3
+checked the POSTs only after the held one was answered. 044 listed O6 as
+the row that goes red without the rounding, and its fixture O already
+summed exactly. 047 said "the order is 415, 413, 400", and no row sent a
+request both too large and of the wrong type. The builder wrote the rows
+as prescribed; the reviewer mutated the sentence. Every fix the
+coordinator made at a stop was a story edit. Six of the seven stories
+that passed in round 1 had two or three criteria; nine of the eleven
+that took more had four or five, at 3,300–6,000 words.
+
+**Lesson:** a story's sentence and its rows are two specifications, and
+the reviewer holds the builder to the larger one. A clause no row catches
+is a round already lost. The writer can find it before anything is
+built: for each clause, the change that breaks it and the row that fails.
+
+**Prevention:** the writer's prompt and the fleet-story skill give each
+clause of a criterion's sentence its own "Goes red when" item naming the
+row whose assertion fails, check that the row's data can tell the two
+apart, and cut a clause no row can catch into Known weakness. They aim at
+two or three criteria, and no longer call rows cheap.
+
+**Enforced by:** `case_202_writer_claims_have_rows` (a text check of the
+rendered writer prompt).
