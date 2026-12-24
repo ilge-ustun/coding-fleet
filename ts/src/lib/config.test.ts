@@ -117,6 +117,14 @@ describe('loadRepo — load_repo, run by bash, read back', () => {
     expect(load().e2eCmd).toBe('npx playwright test');
   });
 
+  it('ROUND_TEST_CMD comes through as written when set; absent or empty, there is none', () => {
+    expect(load().roundTestCmd).toBeUndefined();
+    expect('roundTestCmd' in load('t', { ROUND_TEST_CMD: '' })).toBe(false);
+    appendFileSync(join(target, '.fleet/config'), "ROUND_TEST_CMD='npx vitest run --changed {{BASE_SHA}}'\n");
+    expect(load().roundTestCmd).toBe('npx vitest run --changed {{BASE_SHA}}');
+    expect(load('t', { ROUND_TEST_CMD: 'from env' }).roundTestCmd).toBe('from env');
+  });
+
   it('RUNNERS: absent is vitest alone; vitest cargo brings CARGO_CMD and CARGO_PROBE_DIR', () => {
     const v = load();
     expect(v.runners).toEqual(['vitest']);

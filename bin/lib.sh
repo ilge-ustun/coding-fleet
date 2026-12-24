@@ -15,6 +15,7 @@
 #                             LINT_CMD SEED_FILES PROBE_DIR, optional
 #                             REPO_RULES MERGE_MODE PR_CMD START_CMD E2E_CMD
 #                             E2E_TIMEOUT RUNNERS CARGO_CMD CARGO_PROBE_DIR
+#                             ROUND_TEST_CMD
 #
 # A variable already in the caller's environment wins over the file, so a
 # test can point VITEST_CMD at a fake and a hand run can override one value
@@ -25,7 +26,7 @@
 FLEET_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FLEET_REGISTRY_DIR="${FLEET_REGISTRY_DIR:-$FLEET_HOME/repos}"
 
-FLEET_REPO_KEYS="BASE_BRANCH INSTALL_CMD VITEST_CMD BUILD_CMD LINT_CMD SEED_FILES PROBE_DIR REPO_RULES MERGE_MODE PR_CMD START_CMD E2E_CMD E2E_TIMEOUT RUNNERS CARGO_CMD CARGO_PROBE_DIR"
+FLEET_REPO_KEYS="BASE_BRANCH INSTALL_CMD VITEST_CMD BUILD_CMD LINT_CMD SEED_FILES PROBE_DIR REPO_RULES MERGE_MODE PR_CMD START_CMD E2E_CMD E2E_TIMEOUT RUNNERS CARGO_CMD CARGO_PROBE_DIR ROUND_TEST_CMD"
 FLEET_REPO_REQUIRED="BASE_BRANCH INSTALL_CMD VITEST_CMD BUILD_CMD LINT_CMD PROBE_DIR"
 
 RED=$'\033[31m'; GRN=$'\033[32m'; YLW=$'\033[33m'; DIM=$'\033[2m'; RST=$'\033[0m'
@@ -80,6 +81,18 @@ load_repo() {                         # load_repo <name> → REPO_NAME REPO_ROOT
     pr) [[ -n "${PR_CMD:-}" ]] || die ".fleet/config for '$name' says MERGE_MODE=pr but sets no PR_CMD" ;;
     *)  die ".fleet/config for '$name' sets MERGE_MODE=$MERGE_MODE — direct or pr" ;;
   esac
+  # ROUND_TEST_CMD, optional: what the test step of a round's baseline runs in
+  # place of VITEST_CMD, such as the tests related to the story's changes. The
+  # launcher replaces {{BASE_SHA}} with the story's base commit; any other
+  # placeholder would reach bash as it is written. Every merge the fleet makes
+  # still runs VITEST_CMD on the merged tree. With MERGE_MODE=pr the fleet
+  # makes none, so the whole suite would run nowhere.
+  if [[ -n "${ROUND_TEST_CMD:-}" ]]; then
+    [[ ! "${ROUND_TEST_CMD//\{\{BASE_SHA\}\}/}" =~ \{\{[A-Z_]*\}\} ]] \
+      || die ".fleet/config for '$name' sets ROUND_TEST_CMD with a placeholder the fleet does not fill in — {{BASE_SHA}} is the only one"
+    [[ "$MERGE_MODE" != pr ]] \
+      || die ".fleet/config for '$name' sets ROUND_TEST_CMD with MERGE_MODE=pr — the fleet runs no post-merge baseline in pr mode, so VITEST_CMD, the whole suite, would run nowhere"
+  fi
   # Which runners a selector may name: a mutation's, a tdd pair's, a probe's.
   # Absent means vitest. vitest is always listed, because VITEST_CMD is the
   # baseline's test step; cargo adds `cargo:` selectors, run as

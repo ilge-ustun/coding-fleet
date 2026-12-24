@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { E2E_TIMEOUT_DEFAULT, FIX_TAIL_LINES, baselineColour, baselineCommands, baselineForBuilder, baselineForReviewer, redSteps, runBaseline, runMergeBaseline, unrunNote } from './baseline.ts';
+import { E2E_TIMEOUT_DEFAULT, FIX_TAIL_LINES, baselineColour, baselineCommands, baselineForBuilder, baselineForReviewer, baselineGreen, baselineLine, redSteps, runBaseline, runMergeBaseline, unrunNote } from './baseline.ts';
 import { readdirSync, realpathSync } from 'node:fs';
 
 // The harness runs the suite, the build and the lint in the clean reviewer
@@ -117,6 +117,50 @@ describe('runBaseline', () => {
   it('zero tests collected is RED (L-08)', () => {
     process.env['FAKE_VITEST'] = 'notests';
     expect(run().test).toBe('RED');
+  });
+
+  // 24 Dec: a round's own test command (ROUND_TEST_CMD) runs the tests
+  // related to the story's changes. None related is not a suite that did
+  // not run: vitest 3.2.7 and 5.1.0 exit 0 and report zero tests.
+  describe('related: the round\'s own test command', () => {
+    const related = (vitestCmd = FAKE_VITEST) =>
+      runBaseline({ wt, evidenceDir: ev, rawJson: raw, installCmd: 'npm ci', vitestCmd, buildCmd: 'true', lintCmd: 'true', related: true });
+    const lastLine = (): string => readFileSync(join(ev, 'baseline/test.log'), 'utf8').trimEnd().split('\n').at(-1) ?? '';
+
+    it('the baseline says so, and records the command that ran', () => {
+      process.env['FAKE_VITEST'] = 'pass';
+      expect(related(`${FAKE_VITEST} --changed abc`)).toEqual({ test: 'GREEN', build: 'GREEN', lint: 'GREEN', related: true });
+      expect(JSON.parse(readFileSync(join(ev, 'baseline/commands.json'), 'utf8')).test).toBe(`${FAKE_VITEST} --changed abc`);
+      expect(lastLine()).not.toMatch(/^\[fleet\]/);
+    });
+    it('no test selected, exit 0: GREEN, and test.log ends with the note', () => {
+      process.env['FAKE_VITEST'] = 'none';
+      expect(related().test).toBe('GREEN');
+      expect(lastLine()).toMatch(/^\[fleet\] the round's test command selected no test and exited 0/);
+      expect(JSON.parse(readFileSync(join(ev, 'baseline/test.summary.json'), 'utf8'))).toMatchObject({ numTotalTests: 0, failed: [] });
+    });
+    it('the same report from the whole suite is RED: the allowance is the round\'s command\'s alone', () => {
+      process.env['FAKE_VITEST'] = 'none';
+      expect(run()).toEqual({ test: 'RED', build: 'GREEN', lint: 'GREEN' });
+    });
+    it('no test selected, but a status that is not 0: RED', () => {
+      process.env['FAKE_VITEST'] = 'none';
+      expect(related(`status_lost() { ${FAKE_VITEST} "$@"; return 1; }; status_lost`).test).toBe('RED');
+    });
+    it('zero tests because a file did not transform (L-08): RED', () => {
+      process.env['FAKE_VITEST'] = 'notests';
+      expect(related().test).toBe('RED');
+      expect(related(`status_dropped() { ${FAKE_VITEST} "$@" || true; }; status_dropped`).test).toBe('RED');
+    });
+    it('no JSON at all, exit 0: RED', () => {
+      expect(related('true').test).toBe('RED');
+    });
+    it('a related test that fails, a worker that died, an unhandled error: RED as in the whole suite', () => {
+      for (const mode of ['fail', 'crash', 'unhandled']) {
+        process.env['FAKE_VITEST'] = mode;
+        expect(related().test).toBe('RED');
+      }
+    });
   });
 
   it('a test worker that died: RED, and test.log ends with the note (L-49)', () => {
@@ -408,6 +452,12 @@ describe('baselineForReviewer', () => {
     expect(s).toContain('1545 tests, 12 failed: t0; t1; t2; t3; t4; t5; t6; t7; t8; t9; and 2 more.');
   });
 
+  it('a round on its own test command: the line says related, and the count is not called the suite\'s', () => {
+    expect(baselineForReviewer({ test: 'GREEN', build: 'GREEN', lint: 'GREEN', related: true }, summary([], 12), '/l')).toBe(
+      'test GREEN (related) | build GREEN | lint GREEN — the round\'s test command ran 12 tests, 0 failed. Logs: /l/');
+    expect(baselineForReviewer({ test: 'RED', build: 'GREEN', lint: 'GREEN', related: true }, undefined, '/l')).toContain('the round\'s test command reported no count — see test.log');
+  });
+
   it('a summary that is an error object, or none, says the suite gave no count', () => {
     expect(baselineForReviewer({ ...green, test: 'RED' }, '{"error":"vitest wrote no JSON — see test.log"}\n', '/l')).toContain('the suite reported no count — see test.log');
     expect(baselineForReviewer({ test: 'RED', build: 'RED', lint: 'RED' }, undefined, '/l')).toBe('test RED | build RED | lint RED — the suite reported no count — see test.log. Logs: /l/');
@@ -416,6 +466,16 @@ describe('baselineForReviewer', () => {
 
 // The fix loop (launch.ts): a RED baseline goes back to the builder's own
 // session before the reviewer runs, with what the harness saw.
+describe('baselineLine and baselineGreen with a related test step', () => {
+  it('the mark follows the test colour; the colours decide as they did', () => {
+    expect(baselineLine({ test: 'GREEN', build: 'GREEN', lint: 'GREEN' })).toBe('test GREEN | build GREEN | lint GREEN');
+    expect(baselineLine({ test: 'GREEN', build: 'GREEN', lint: 'GREEN', related: true })).toBe('test GREEN (related) | build GREEN | lint GREEN');
+    expect(baselineLine({ test: 'RED', build: 'GREEN', lint: 'GREEN', e2e: 'GREEN', related: true })).toBe('test RED (related) | build GREEN | lint GREEN | e2e GREEN');
+    expect(baselineGreen({ test: 'GREEN', build: 'GREEN', lint: 'GREEN', related: true })).toBe(true);
+    expect(baselineGreen({ test: 'RED', build: 'GREEN', lint: 'GREEN', related: true })).toBe(false);
+  });
+});
+
 describe('redSteps', () => {
   it('the RED runs in the order they ran; none when green', () => {
     expect(redSteps({ test: 'GREEN', build: 'GREEN', lint: 'GREEN' })).toEqual([]);
@@ -453,6 +513,15 @@ describe('baselineForBuilder — baseline-fix.md\'s {{BASELINE_RED}}', () => {
     expect(s).toContain('test RED: npx vitest run --reporter json — the suite ran 3 tests, 1 failed: suite a\nThe end of');
     expect(s).toContain('Error: Transform failed');
     expect(s).toContain(`e2e RED: npx playwright test (bounded at ${E2E_TIMEOUT_DEFAULT} s)\nThe end of ${dir}/e2e.log, 5 lines at most:\n----\n(no log was written)\n----`);
+  });
+
+  it('a round on its own test command: the RED test step names that command, and not as the suite', () => {
+    writeFileSync(join(dir, 'test.log'), 'AssertionError\n');
+    const round = baselineCommands({ installCmd: 'npm ci', vitestCmd: 'npx vitest run --changed abc', buildCmd: 'npm run build', lintCmd: 'npm run lint' });
+    const summary = JSON.stringify({ numTotalTests: 3, numFailedTests: 1, failed: ['suite a'] });
+    const s = baselineForBuilder({ test: 'RED', build: 'GREEN', lint: 'GREEN', related: true }, { summaryText: summary, logsDir: dir, commands: round });
+    expect(s.split('\n')[0]).toBe('test RED (related) | build GREEN | lint GREEN');
+    expect(s).toContain('test RED: npx vitest run --changed abc --reporter json — the round\'s test command ran 3 tests, 1 failed: suite a\nThe end of');
   });
 
   it('an empty log says so', () => {

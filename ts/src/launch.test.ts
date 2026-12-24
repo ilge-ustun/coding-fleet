@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Die, acIds, builderModelForRound, capture, builderRefusedMessage, chooseBuildPrompt, clockTime, dropTrailingUnavailable, finalReviewHeader, pausedMessage, head20, keepEarlierRounds, priorFailingReview, readKnobs, runFileEnd,
-  runFileStart, splitCommand,
+  runFileStart, roundTestCommand, roundTestNote, splitCommand,
 } from './launch.ts';
 
 // The launcher's pure parts. The loop itself is proven by test/suite.sh's
@@ -223,5 +223,36 @@ describe('builderModelForRound — round 1 on the default, the story\'s model fr
   it('other models keep their model every round', () => {
     expect(builderModelForRound('opus', 2, 'sonnet')).toBe('opus');
     expect(builderModelForRound('sonnet', 5, 'sonnet')).toBe('sonnet');
+  });
+});
+
+describe('roundTestCommand — ROUND_TEST_CMD with the story\'s base in it (24 Dec)', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  it('absent or empty: none, and the round runs VITEST_CMD', () => {
+    expect(roundTestCommand(undefined, sha)).toBeUndefined();
+    expect(roundTestCommand('', sha)).toBeUndefined();
+  });
+  it('{{BASE_SHA}} is replaced, every time it is written, and nothing else is', () => {
+    expect(roundTestCommand('npx vitest run --changed {{BASE_SHA}}', sha)).toBe(`npx vitest run --changed ${sha}`);
+    expect(roundTestCommand('a {{BASE_SHA}} b {{BASE_SHA}} $& $1', sha)).toBe(`a ${sha} b ${sha} $& $1`);
+    expect(roundTestCommand('npx vitest related src', sha)).toBe('npx vitest related src');
+  });
+  it('a sha256 commit id is one too', () => {
+    expect(roundTestCommand('t {{BASE_SHA}}', sha + sha.slice(0, 24))).toBe(`t ${sha}${sha.slice(0, 24)}`);
+  });
+  it.each(['', 'HEAD', 'abc123', `${sha}; rm -rf ~`, `${sha}\n`, sha.toUpperCase(), '$(id)'])('a base that is not a full hex commit id is a die, never a command: %j', (bad) => {
+    expect(() => roundTestCommand('npx vitest run --changed {{BASE_SHA}}', bad)).toThrow(Die);
+    expect(() => roundTestCommand('npx vitest run --changed {{BASE_SHA}}', bad)).toThrow(/ROUND_TEST_CMD/);
+  });
+  it('a command without the placeholder does not read the base', () => {
+    expect(roundTestCommand('npx vitest related src', '')).toBe('npx vitest related src');
+  });
+});
+
+describe('roundTestNote — what the prompts add when the round\'s test step is not the whole suite', () => {
+  it('one sentence, led by a space, naming VITEST_CMD and the merge', () => {
+    const n = roundTestNote('npx vitest run');
+    expect(n).toBe(' That test command runs only the tests related to the story\'s changes; the whole suite (npx vitest run) runs once, when the story is merged, and a test that fails there stops the merge.');
+    expect(n.match(/\./g)).toHaveLength(1);
   });
 });

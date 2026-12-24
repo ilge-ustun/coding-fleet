@@ -175,6 +175,11 @@ merged tree is the tree the story's last round checked all GREEN, with the
 commands that round recorded in `round-N/baseline/commands.json`, that
 check stands and the log says `post-merge baseline: SKIPPED — …` (L-39).
 An epic, and a story landed with `--land`, are always checked whole.
+The suite a merge runs is always `VITEST_CMD`, the whole of it. A round
+whose test step was `ROUND_TEST_CMD` (the related tests; see
+[What a target provides](#what-a-target-provides)) never stands for a merge's check, so
+nothing reaches an epic or the integration branch that the whole suite has
+not run on, merged (case 203).
 A repo can instead ask for a request on its host (`MERGE_MODE=pr`, in
 [What a target provides](#what-a-target-provides)).
 
@@ -355,7 +360,8 @@ carry the answer, wins where the two differ (L-44).
 #### A RED baseline
 
 The builder does not run the whole baseline before it hands over; the
-harness runs it at the builder's head anyway, in the clean reviewer tree.
+harness runs it at the builder's head anyway, in the clean reviewer tree
+(its test step is `VITEST_CMD`, or the target's `ROUND_TEST_CMD`).
 When that baseline is RED after a builder call, the launcher does not go on
 to scope, reviewer and mutations. It moves `baseline/` to
 `baseline-red-<n>/`, logs `baseline RED (build) — back to the builder, fix
@@ -876,6 +882,7 @@ environment wins over the file; a missing required key is a `die`.
 | `BASE_BRANCH` | yes | the integration branch (`develop`); fleet state lives only here |
 | `INSTALL_CMD` | yes | run in every fresh worktree (`npm ci`) |
 | `VITEST_CMD` | yes | must accept `<selector> --reporter json --outputFile <f>` and write vitest's JSON shape; the baseline and the classifier read it |
+| `ROUND_TEST_CMD` | no | what the test step of a **round's** baseline runs in place of `VITEST_CMD`: the tests related to the story's changes, e.g. `npx vitest run --changed {{BASE_SHA}}`. [`ROUND_TEST_CMD`](#round_test_cmd), below. Absent or empty, nothing changes |
 | `BUILD_CMD` `LINT_CMD` | yes | the rest of the baseline |
 | `SEED_FILES` | stated, may be empty | untracked files copied into every worktree (`.env.local`) — never a token |
 | `PROBE_DIR` | yes | where a reviewer's probe lands, inside the suite's include glob |
@@ -901,6 +908,61 @@ lines are its note. When `fleet write-story` turns an item into a draft, the
 item is deleted from the file: its intent lives on in the writer's start
 event. No prompt names it; the dashboard shows it in Backlog, as it is now
 (`ts/src/dashboard/planned.ts`).
+
+#### `ROUND_TEST_CMD`
+
+24 Dec 2026. A round's baseline runs the whole suite
+at every head it checks: once a round, and again after each fix that
+commits. On a target whose suite takes ten minutes that is most of a
+round's machine time. With this key the test step of a round's baseline
+runs the key's command instead, and the whole suite runs once, when the
+story is merged.
+
+- **Its contract is `VITEST_CMD`'s**: the harness appends `--reporter json
+  --outputFile <f>` and reads vitest's JSON shape, and the exit status
+  counts (L-49). It runs in the clean reviewer tree at the head under
+  review.
+- **`{{BASE_SHA}}`** in it is replaced by the story's base commit, the sha
+  the review file records as `base:`. So `ROUND_TEST_CMD='npx vitest run
+  --changed {{BASE_SHA}}'` runs the tests whose imports reach a file the
+  story changed. The sha is a full hex commit id or the launch dies; any
+  other `{{NAME}}` in the key is a `die` when the config is loaded.
+- **Only the test step of a round's baseline.** The selectors of the tdd
+  pairs, the mutations and the probes, and `fleet check-mutation`, run with
+  `VITEST_CMD` as before. Build, lint and e2e are unchanged.
+- **Every merge runs `VITEST_CMD`**, never this key: the queue's merge of a
+  story into its epic, `--land` and `--epic`. A round that ran this key
+  does not stand for the merge's check (L-39's reuse is refused: its
+  Machine line says `test GREEN (related)`, and the test command it
+  recorded in `commands.json` is not `VITEST_CMD`), so a story on an epic
+  pays one whole-suite run at its merge where it paid one a round. With
+  `MERGE_MODE=pr` the fleet runs no post-merge baseline, so the key is a
+  `die` there.
+- **No related test is GREEN.** When the command exits 0 and its report
+  counts no test and no failure, the step is GREEN and `test.log` ends with
+  a `[fleet]` line saying so; vitest 3.2.7 and 5.1.0 report a change no
+  test imports exactly so. For `VITEST_CMD` zero tests stay RED (L-08). A
+  related test that fails, a status that is not 0, or tests that did not
+  run are RED as in the whole suite.
+- **What shows it.** The Machine block reads `baseline: test GREEN
+  (related) | build GREEN | lint GREEN`; both agents' prompts name the
+  command that ran and say in one sentence that the whole suite runs at
+  the merge.
+- **The known limit.** `vitest --changed` follows imports. A test that
+  reads a file through `fs` — a fixture, a migration, a template, a JSON
+  it parses — is not selected when only that file changes, and neither is
+  a test the change breaks through a database, a global or the network. The
+  target lists such inputs in vitest's `forceRerunTriggers` (a change to
+  one then runs every test), or accepts that the merge is where they are
+  caught.
+- **When the merge catches it.** The round passed, so the story is `done`
+  with a computed PASS; the merge dies with `post-merge baseline is red`,
+  the epic is untouched, the human is told `<id> computed PASS but did not
+  merge`, and status shows `awaiting merge`. Nothing sends the failure back
+  to a builder: that is a human's or a coordinator's turn (`.runs/<id>-merge-test.log`,
+  then a fix on `story/<id>` and `fleet merge <repo> <id>` again, or `fleet
+  reset`). It is the state a red post-merge baseline has always left; this
+  key makes it more likely. Recorded as open in `docs/operations.md`.
 
 #### `PR_CMD`
 

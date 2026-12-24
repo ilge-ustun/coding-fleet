@@ -31,7 +31,12 @@ git -C <target> worktree list    # should be only the checkout when nothing is i
 
 - `awaiting merge` — done, PASS, branch still there, nobody merged it. On
   an epic this means the queue's auto-merge did not run (AUTO_MERGE off, or
-  the merge's post-merge baseline was red — read `.runs/`).
+  the merge's post-merge baseline was red — read `.runs/`). With
+  `ROUND_TEST_CMD` in the target's config the round ran only the related
+  tests, so the merge is where the whole suite first runs, and a test the
+  round did not select fails there. Nothing sends that back to a builder:
+  read `.runs/<id>-merge-test.log`, fix `story/<id>`, then `fleet merge
+  <repo> <id>` again — or `fleet reset` and a better story.
 - `on epic` — merged into its epic; the epic has not landed. When every
   story of the epic reads `on epic`, the epic is ready: `/merge <repo>
   epic/<name>`.

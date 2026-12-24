@@ -34,6 +34,11 @@ computed: PASS | FAIL — <reason>; <reason>; …   (SPEC and UNPARSEABLE keep t
 mutations:  ACn  CLASS  slug        probes:  CLASS  name
 ```
 
+`test GREEN (related)` on the `baseline:` line: the target sets
+`ROUND_TEST_CMD`, and the round's test step ran only the tests related to
+the story's changes. The whole suite (`VITEST_CMD`) has not run on that
+head; it runs at the merge.
+
 ## What each reason means, and the fix it needs
 
 | on `computed:` | meaning | who fixes it |

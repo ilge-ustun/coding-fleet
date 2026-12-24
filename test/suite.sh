@@ -3609,7 +3609,9 @@ CASES=(case_1_happy case_2_nocommit case_3_blocked case_4_fail_two_rounds
        case_193_effort case_194_no_user_settings case_195_builder_budget
        case_196_fail_without_evidence case_197_review_prompt_findings_and_notes
        case_198_writer_security_as_allowlist case_199_dashboard_planned
-       case_200_baseline_unrun_tests case_201_baseline_vitest_status)
+       case_200_baseline_unrun_tests case_201_baseline_vitest_status
+       case_202_round_test_cmd case_203_round_test_cmd_and_the_merge case_204_round_test_cmd_colours
+       case_205_round_test_cmd_config)
 
 # The recorder the bot is tested against, checked against itself before
 # any bot case relies on it: a sendMessage with a multi-line text arrives
@@ -6221,6 +6223,196 @@ case_200_baseline_unrun_tests() {
 case_201_baseline_vitest_status() {
   baseline_case c201 "201 vitest exits 1 with every test passed: baseline test RED" 'baseline: test RED' FAKE_VITEST=unhandled
   assert_grep '^\[fleet\] the test command exited 1' "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log says why"
+}
+
+# 24 Dec 2026, the human's ask: a round's baseline may run only the tests
+# related to the story's changes, and the whole suite runs once, before the
+# merge. On gas-whatsapp-flow `npx vitest run` took about 10 minutes of a
+# round of about 24, and it ran in every round. ROUND_TEST_CMD is the
+# optional key: a round's test step runs it in place of VITEST_CMD, with
+# {{BASE_SHA}} replaced by the story's base commit.
+round_test_cmd() {                    # round_test_cmd — after fixture or epic_story: the target sets the key
+  printf "ROUND_TEST_CMD='%s --changed {{BASE_SHA}}'\n" "$FLEET/test/fakes/vitest" >> "$REPO/.fleet/config"
+  git -C "$REPO" commit -qam "config: ROUND_TEST_CMD"
+  git -C "$REPO" push -q origin base
+}
+ROUND_NOTE="That test command runs only the tests related to the story's changes; the whole suite \(.*/test/fakes/vitest\) runs once, when the story is merged"
+
+# 202a, 202b: a target without the key, or with an empty one, is run as
+# before: the whole suite in the round, the same Machine line, the same
+# recorded commands, the same prompts byte for byte. Red while launch.ts
+# treats a round without the key as one with it (`related` always true).
+# 202c: with the key, the round's test step is that command with the base
+# sha in it; the selectors of the mutations still go to VITEST_CMD; the
+# Machine block, the recorded commands and both prompts name what ran. Red
+# while launch.ts does not read ROUND_TEST_CMD: the whole suite runs.
+case_202_round_test_cmd() {
+  local f fx_a tr_a
+  mask() { sed -E "s#$1#FX#g; s/[0-9a-f]{40}/SHA/g"; }
+  CASE="202a no ROUND_TEST_CMD: the round runs the whole suite, as before"; fixture c202a
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  fx_a="$FX"; tr_a="$TRACE"
+  assert_eq "$(field status)" done "the story passed"
+  assert_eq "$(grep -c '^vitest $' "$TRACE/calls")" 1 "the whole suite ran once"
+  assert_not_grep -- '--changed' "$TRACE/calls" "and nothing else stood in for it"
+  assert_grep '^baseline: test GREEN \| build GREEN \| lint GREEN$' "$REPO/.review/$STORY.md" "the Machine line is the one it was"
+  assert_eq "$(jq -r .test "$REPO/.review/$STORY/round-1/baseline/commands.json")" "$FLEET/test/fakes/vitest" "the round recorded VITEST_CMD"
+  assert_grep "baseline, on your final commit: $FLEET/test/fakes/vitest, then true, then true\.\$" "$TRACE/claude-prompt-1" "the builder is told VITEST_CMD, and no more"
+  assert_grep 'Its results decide\. Do not run the whole suite' "$TRACE/codex-prompt-1" "the reviewer likewise"
+  assert_not_grep 'related to' "$TRACE/claude-prompt-1" "no word of a subset to the builder"
+  assert_not_grep 'related' "$TRACE/codex-prompt-1" "nor to the reviewer"
+
+  CASE="202b an empty ROUND_TEST_CMD is an absent one"; fixture c202b
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 ROUND_TEST_CMD=
+  assert_eq "$(field status)" done "the story passed"
+  assert_eq "$(grep -c '^vitest $' "$TRACE/calls")" 1 "the whole suite ran once"
+  assert_grep '^baseline: test GREEN \| build GREEN \| lint GREEN$' "$REPO/.review/$STORY.md" "the Machine line is the one it was"
+  for f in claude-prompt-1 codex-prompt-1; do
+    if [[ -s "$TRACE/$f" ]] && cmp -s <(mask "$FX" < "$TRACE/$f") <(mask "$fx_a" < "$tr_a/$f"); then ok; else fail "$f differs from the prompt without the key"; fi
+  done
+
+  CASE="202c ROUND_TEST_CMD is the round's test step, with the story's base in it"; fixture c202c; round_test_cmd
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(field status)" done "the story passed"
+  # The commit the story's branch was cut from, asked of git, not of the launcher.
+  local base; base="$(git -C "$REPO" merge-base "story/$STORY" origin/base)"
+  assert_grep "^base: $base\$" "$REPO/.review/$STORY.md" "precondition: the review's base is the commit the story was cut from"
+  assert_eq "$(grep -c -- "^vitest --changed $base\$" "$TRACE/calls")" 1 "the test step ran the round's command, {{BASE_SHA}} replaced"
+  assert_eq "$(grep -c '^vitest $' "$TRACE/calls")" 0 "and the whole suite did not run in the round"
+  assert_eq "$(grep -c -- '--changed' "$TRACE/calls")" 1 "the mutations' selectors went to VITEST_CMD, not to it"
+  assert_eq "$(grep -c '^vitest ' "$TRACE/calls")" 3 "(a selector did run: before the mutation, and with it)"
+  assert_grep '^baseline: test GREEN \(related\) \| build GREEN \| lint GREEN$' "$REPO/.review/$STORY.md" "the Machine line says the test step was the related tests"
+  assert_eq "$(jq -r .test "$REPO/.review/$STORY/round-1/baseline/commands.json")" "$FLEET/test/fakes/vitest --changed $base" "the round recorded the command it ran"
+  assert_grep "baseline, on your final commit: $FLEET/test/fakes/vitest --changed $base, then true, then true\. $ROUND_NOTE" "$TRACE/claude-prompt-1" \
+    "the builder is told the command that runs, and that the whole suite runs at the merge"
+  assert_grep "baseline — $FLEET/test/fakes/vitest --changed $base, true, true —" "$TRACE/codex-prompt-1" "the reviewer is told the command that ran"
+  assert_grep "Its results decide\. $ROUND_NOTE" "$TRACE/codex-prompt-1" "and that the whole suite has not"
+  assert_grep 'test GREEN \(related\) \| build GREEN \| lint GREEN — the round.s test command ran 2 tests, 0 failed\.' "$TRACE/codex-prompt-1" "and its result is not called the suite's"
+  assert_not_grep 'unsubstituted' "$LOG" "no placeholder left"
+}
+
+# The safety property: nothing reaches an epic or the integration branch
+# without VITEST_CMD, the whole suite, green on the merged tree. A round that
+# ran ROUND_TEST_CMD never stands for the merge's baseline (L-39's reuse),
+# although the merged tree is the tree it checked: the merge runs the whole
+# suite itself. Red when the round records VITEST_CMD as its test command and
+# its Machine line carries no `(related)` — the merge then reads `SKIPPED`
+# and lands a tree the whole suite never ran on (203a), and a story whose
+# whole suite is red is merged (203b).
+#
+# 203b is also the record of what "the round passed on the related tests,
+# the whole suite is red at the merge" leaves: the story stays `done` with a
+# computed PASS, `awaiting merge`; the epic is untouched; the human is told
+# it did not merge. No builder is sent back: the merge's log is in .runs/,
+# and the same `fleet merge` lands the story once the whole suite is green.
+case_203_round_test_cmd_and_the_merge() {
+  CASE="203a a round on ROUND_TEST_CMD does not stand for the merge: the whole suite runs"; epic_story c203a; round_test_cmd
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1
+  assert_eq "$(field status)" done "precondition: the story passed on the related tests"
+  assert_eq "$(grep -c '^vitest $' "$TRACE/calls")" 0 "precondition: the whole suite has not run"
+  assert_eq "$(git -C "$REPO" rev-parse "story/$STORY^{tree}")" "$(git -C "$REPO" rev-parse "origin/epic/test^{tree}")" \
+    "precondition: the merged tree is the tree the round checked — the reuse's own case"
+  merge_run
+  assert_eq "$MRC" 0 "exit code"
+  assert_grep "post-merge baseline: running — round 1's test step ran ROUND_TEST_CMD" "$MLOG" "the log says why the round does not stand for it"
+  assert_not_grep 'SKIPPED' "$MLOG" "nothing was skipped"
+  assert_eq "$(grep -c '^vitest $' "$TRACE/calls")" 1 "the merge ran VITEST_CMD, the whole suite"
+  assert_eq "$(grep -c -- '--changed' "$TRACE/calls")" 1 "and never ROUND_TEST_CMD"
+  git -C "$REPO" merge-base --is-ancestor "story/$STORY" origin/epic/test && ok || fail "the story is in the epic"
+
+  CASE="203b related tests green, the whole suite red: the queue's merge is refused"; epic_story c203b; round_test_cmd
+  local before; before="$(epic_head)"
+  queue_run FAKE_VITEST_FULL=fail
+  assert_eq "$(field status)" done "the story is done"
+  assert_eq "$(review_line 3)" "verdict: PASS" "with a computed PASS"
+  assert_grep '^baseline: test GREEN \(related\)' "$REPO/.review/$STORY.md" "on the related tests"
+  assert_grep 'post-merge baseline is red \(test RED \| build GREEN \| lint GREEN\)' "$FX/queue.log" "the merge's whole suite was red"
+  assert_eq "$(epic_head)" "$before" "the epic did not move"
+  assert_not_grep '^merged:' "$REPO/.stories/$STORY.md" "nothing claims it merged"
+  assert_grep "$STORY computed PASS but did not merge into epic/test" "$FX/notify.log" "the human is told"
+  assert_contains "$(status_run)" "awaiting merge" "and status shows it awaiting merge"
+  assert_file "$REPO/.runs/$STORY-merge-test.log" "the merge's test log is kept"
+  merge_run
+  assert_eq "$MRC" 0 "the same merge goes through once the whole suite is green"
+  git -C "$REPO" merge-base --is-ancestor "story/$STORY" origin/epic/test && ok || fail "and the story is in the epic"
+
+  CASE="203c an epic lands on the whole suite, never on ROUND_TEST_CMD"
+  : > "$TRACE/calls"
+  merge_epic "$FX/epic.log"
+  assert_eq "$?" 0 "exit code"
+  assert_eq "$(grep -c '^vitest $' "$TRACE/calls")" 1 "the whole suite ran on the merged tree"
+  assert_not_grep -- '--changed' "$TRACE/calls" "and nothing else"
+}
+
+# What colour a round's own test command gives. No test related to the
+# change is not a suite that failed to run: vitest (3.2.7, 5.1.0) exits 0
+# and reports zero tests, and with ROUND_TEST_CMD that is GREEN, with a
+# [fleet] line in test.log. The whole suite's rule stays as PR #10 left it:
+# zero tests is RED, whatever the exit status. A related test that fails is
+# RED as any. Red while the test step holds ROUND_TEST_CMD to the whole
+# suite's rule (204a), and when the allowance reaches VITEST_CMD (204b).
+case_204_round_test_cmd_colours() {
+  CASE="204a ROUND_TEST_CMD selects no test and exits 0: baseline test GREEN"; fixture c204a; round_test_cmd
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 FAKE_VITEST_CHANGED=none
+  assert_eq "$(field status)" done "the story passed"
+  assert_grep '^baseline: test GREEN \(related\) \| build GREEN \| lint GREEN$' "$REPO/.review/$STORY.md" "the Machine line"
+  assert_grep '^\[fleet\] the round.s test command selected no test' "$REPO/.review/$STORY/round-1/baseline/test.log" "test.log says what happened"
+
+  baseline_case c204b "204b VITEST_CMD runs no test and exits 0: baseline test RED, as before" '^baseline: test RED \| build GREEN \| lint GREEN$' FAKE_VITEST_FULL=none
+
+  CASE="204c a related test fails: baseline test RED"; fixture c204c; round_test_cmd
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 FAKE_VITEST_CHANGED=fail
+  assert_eq "$(field status)" needs_human "the story stopped"
+  assert_eq "$(review_line 3)" "verdict: FAIL" "the machine vetoed the PASS"
+  assert_grep '^baseline: test RED \(related\) \| build GREEN \| lint GREEN$' "$REPO/.review/$STORY.md" "the Machine line"
+  assert_grep 'computed: *FAIL — baseline test RED' "$REPO/.review/$STORY.md" "the reason is the one it always was"
+
+  CASE="204d no test selected, but the command exits 1: baseline test RED"; fixture c204d; round_test_cmd
+  run "$STORY" FAKE_BUILDER=commit FAKE_REVIEWER=PASS MAX_ROUNDS=1 FAKE_VITEST_CHANGED=notests
+  assert_eq "$(review_line 3)" "verdict: FAIL" "a transform error is not an empty selection"
+  assert_grep '^baseline: test RED \(related\)' "$REPO/.review/$STORY.md" "the Machine line"
+}
+
+# The key in .fleet/config. Read like every other; a placeholder other than
+# {{BASE_SHA}} is refused when the config is loaded, before a story is
+# claimed; and so is the key with MERGE_MODE=pr, where the fleet runs no
+# post-merge baseline: the whole suite would then run nowhere. Red while
+# lib.sh does not know ROUND_TEST_CMD: nothing is refused, nothing handed back.
+case_205_round_test_cmd_config() {
+  CASE="205 ROUND_TEST_CMD in .fleet/config: read, its placeholders checked, refused with MERGE_MODE=pr"
+  local d="$TMP/c205" lib="${FLEET_LIB_OVERRIDE:-$FLEET_HOME/bin/lib.sh}" out rc
+  mkdir -p "$d/repos" "$d/a/target/.fleet"
+  git init -q "$d/a/target"
+  printf 'REPO_PATH=%s\n' "$d/a/target" > "$d/repos/t.env"
+  cat > "$d/a/target/.fleet/config" <<'EOF'
+BASE_BRANCH=base
+INSTALL_CMD=true
+VITEST_CMD='fake vitest'
+BUILD_CMD=true
+LINT_CMD=true
+SEED_FILES=
+PROBE_DIR=src
+EOF
+  probe() {                           # probe [VAR=value …] → out rc
+    out="$( env -i PATH="$PATH" HOME="$HOME" "$@" FLEET_REGISTRY_DIR="$d/repos" \
+            bash -c 'source "$1" && load_repo t && for k in $FLEET_REPO_KEYS; do if [[ $k == ROUND_TEST_CMD ]]; then printf "%s\n" "${ROUND_TEST_CMD-unset}"; fi; done' \
+            _ "$lib" 2>&1 )"; rc=$?
+  }
+  probe
+  assert_eq "$rc" 0 "a config without the key loads"
+  assert_eq "$out" "unset" "and the key is one load_repo hands back, unset"
+  probe ROUND_TEST_CMD='fake vitest --changed {{BASE_SHA}}'
+  assert_eq "$rc" 0 "the key with {{BASE_SHA}} loads"
+  assert_eq "$out" 'fake vitest --changed {{BASE_SHA}}' "as it was written: the launcher fills the sha in"
+  probe ROUND_TEST_CMD='fake vitest --changed {{HEAD_SHA}}'
+  assert_eq "$rc" 1 "another placeholder dies"; assert_contains "$out" "ROUND_TEST_CMD" "naming the key"; assert_contains "$out" "{{BASE_SHA}}" "and the one placeholder it knows"
+  probe ROUND_TEST_CMD='fake vitest --changed {{BASE_SHA}}' MERGE_MODE=pr PR_CMD=true
+  assert_eq "$rc" 1 "the key with MERGE_MODE=pr dies"; assert_contains "$out" "ROUND_TEST_CMD" "naming the key"; assert_contains "$out" "MERGE_MODE=pr" "and the mode"
+  probe ROUND_TEST_CMD= MERGE_MODE=pr PR_CMD=true
+  assert_eq "$rc" 0 "an empty key with MERGE_MODE=pr loads"
+  printf "ROUND_TEST_CMD='fake vitest related {{BASE_SHA}}'\n" >> "$d/a/target/.fleet/config"
+  probe
+  assert_eq "$out" 'fake vitest related {{BASE_SHA}}' "the key comes from the file like every other"
 }
 
 for c in "${CASES[@]}"; do

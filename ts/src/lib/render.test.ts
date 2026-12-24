@@ -32,7 +32,7 @@ function render(file: string, vars: RenderVars): string {
 const ALL: RenderVars = {
   STORY_ID: '900', RULES: 'R', REVIEW_TEXT: 'V', STORY_TEXT: 'S', INTENT: 'I', STORY_BASE: 'base', HEAD_SHA: 'h', BASE_SHA: 'b',
   ROUND: '2', REPO_RULES_TEXT: 'RR', VITEST_CMD: 'vt', BUILD_CMD: 'bd', LINT_CMD: 'lt', CHECK_MUTATION: 'cm', BASELINE_FIXES: '2', BASELINE: 'bl',
-  BASELINE_RED: 'br', TDD_FIXES: '3', TDD_RED: 'tr',
+  BASELINE_RED: 'br', TDD_FIXES: '3', TDD_RED: 'tr', BASELINE_TEST_CMD: 'bt',
 };
 
 describe('renderPrompt', () => {
@@ -90,6 +90,15 @@ describe('renderPrompt', () => {
     expect(render(f, { LINT_CMD: 'lt', E2E_STEP: ', then e2e' })).toBe('run lt, then e2e.');
     expect(render(f, { LINT_CMD: 'lt', E2E_STEP: '' })).toBe('run lt.');
     expect(render(f, { LINT_CMD: 'lt' })).toBe('run lt.');
+  });
+
+  it('BASELINE_TEST_CMD is guarded; BASELINE_TEST_NOTE is substituted, and empty is legal: a target without ROUND_TEST_CMD renders without a gap', () => {
+    const f = prompt('t.md', 'baseline: {{BASELINE_TEST_CMD}}, then {{LINT_CMD}}.{{BASELINE_TEST_NOTE}}\n  Next. {{BASELINE}}\n');
+    const v = { BASELINE_TEST_CMD: 'vt --changed abc', LINT_CMD: 'lt', BASELINE: 'bl' };
+    expect(render(f, { ...v, BASELINE_TEST_NOTE: ' Only related.' })).toBe('baseline: vt --changed abc, then lt. Only related.\n  Next. bl');
+    expect(render(f, { ...v, BASELINE_TEST_NOTE: '' })).toBe('baseline: vt --changed abc, then lt.\n  Next. bl');
+    expect(render(f, v)).toBe('baseline: vt --changed abc, then lt.\n  Next. bl');
+    expect(render(f, { ...v, BASELINE_TEST_CMD: '' })).toBe('XX t.md uses {{BASELINE_TEST_CMD}} but BASELINE_TEST_CMD is empty\n');
   });
 
   it('the guard reads the source: a placeholder that arrives through a value is not guarded — a later replacement empties it', () => {

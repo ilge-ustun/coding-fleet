@@ -26,7 +26,7 @@ Rules that override anything you infer:
     {{CHECK_MUTATION}} .review-out/mutations/AC*-tdd-*.patch
   (it refuses an uncommitted tree); run it on a single pair only when the
   harness has handed that pair back and its log does not show you why.
-- The harness runs these commands as the baseline, on your final commit: {{VITEST_CMD}}, then {{BUILD_CMD}}, then {{LINT_CMD}}{{E2E_STEP}}.
+- The harness runs these commands as the baseline, on your final commit: {{BASELINE_TEST_CMD}}, then {{BUILD_CMD}}, then {{LINT_CMD}}{{E2E_STEP}}.{{BASELINE_TEST_NOTE}}
   It runs them when you hand over, so do not run the whole set yourself: that
   is minutes the round spends twice. While you work, run the tests you wrote
   or changed, and a spec or two your change could break. If a run is RED, the

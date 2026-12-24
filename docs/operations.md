@@ -483,6 +483,53 @@ deploys — belongs to that target, not here.
   cannot hide tests that did not run. On 11 Dec the suites of gas, khaita
   and qr-desktop-scanner exited 0 on develop, so the change turned none of
   them RED (cases 200, 201).
+- **A round may run only the related tests; the merge runs the whole
+  suite** (24 Dec 2026, the human's ask). Measured on gas-whatsapp-flow:
+  `npx vitest run` took about 10 minutes on 4 CPUs, of a round of about 24,
+  and was 42% of the machine time of 16 stories. A target may now set
+  `ROUND_TEST_CMD`, such as `npx vitest run --changed {{BASE_SHA}}`. The
+  test step of a round's baseline runs it in place of `VITEST_CMD`; the
+  launcher fills in the story's base commit. Absent or empty, nothing
+  changes (case 202).
+  - The safety property: nothing reaches an epic or the integration branch
+    unless `VITEST_CMD`, the whole suite, was green on the merged tree.
+    `merge.ts` never reads the key. A round that ran it does not stand for
+    the merge's check (L-39): its Machine line says `test GREEN (related)`
+    and its `commands.json` records the command it ran, and either alone
+    refuses the reuse (case 203). The key with `MERGE_MODE=pr` is a `die`,
+    because the fleet runs no post-merge baseline there (case 205).
+  - The price: a story on an epic that has not moved used to pay no suite
+    at its merge, since its round's stood for it. With the key it pays one
+    whole-suite run there. So a story with one round and one baseline run
+    is slower by the related run; the gain is every further baseline run,
+    which is each later round and each baseline or tdd fix that commits.
+  - No related test is GREEN when the command exits 0: vitest 3.2.7 and
+    5.1.0 exit 0 and report zero tests for `run --changed <sha>` when no
+    test imports a changed file (probed in a scratch repo). For `VITEST_CMD`
+    zero tests stay RED (L-08), and an exit status that is not 0 stays RED
+    for both (L-49). Case 204.
+  - Unchanged: the selectors of tdd pairs, mutations and probes run with
+    `VITEST_CMD`, and `fleet check-mutation` too.
+  - The known limit: `vitest --changed` follows imports. In the same probe
+    a test that reads a data file through `fs` was not selected when only
+    that file changed; the related run was green and the whole suite red.
+    The target lists such files in vitest's `forceRerunTriggers`, or the
+    merge catches them.
+  - Open: when the merge catches it, nothing sends it back to a builder.
+    The story is `done` with a computed PASS and reads `awaiting merge`;
+    the merge died with `post-merge baseline is red`; the human was told
+    it "computed PASS but did not merge"; the queue goes on, and the next
+    story of the epic is cut without this one. A human or a coordinator
+    reads `.runs/<id>-merge-test.log` and fixes `story/<id>` by hand, then
+    runs `fleet merge <repo> <id>` again (case 203b), or uses `fleet
+    reset`. A story promoted again from there gets the round-1 prompt with
+    no word of the red suite: the review says PASS. A red post-merge
+    baseline has always ended so; it needed a moved epic before, and with
+    this key any test the related run does not select can cause it. A loop
+    that hands the merge's red log to the builder, as the baseline fix loop
+    does within a round, is not built.
+  - Not verified on a target: the time `--changed` takes on
+    gas-whatsapp-flow, and how many of its tests read files through `fs`.
 - **The repo moved to `coding-fleet` (10 Dec 2026)**, with `main` only. PR
   numbers #1 to #62 in commit messages and these documents are the first
   repo's, `squadra-fleet`.
