@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { runSync } from './proc.ts';
 import { formatIsoSeconds, parseMutRows, parseProbeRows, renderRoundSection, splitWords } from './machine-block.ts';
+import { readLastRound } from './review.ts';
 import { computeVerdict } from './verdict.ts';
 import { isColour, isVerdict, type Baseline } from './types.ts';
 
@@ -147,6 +148,16 @@ describe('the baseline line with and without the e2e run', () => {
   }).toString('utf8');
   it('without: the three runs, nothing after the lint', () => {
     expect(section({ test: 'GREEN', build: 'GREEN', lint: 'GREEN' })).toContain('\nbaseline: test GREEN | build GREEN | lint GREEN\n');
+  });
+  it('a round on its own test command: (related) after the test colour, and readLastRound hands the line back whole', () => {
+    const text = renderRoundSection({
+      round: '1', headSha: 'h', roundCommits: '1', reviewedAt: 't', baseline: { test: 'GREEN', build: 'GREEN', lint: 'GREEN', related: true },
+      timing: { build: '0', base: '0', review: '0', mut: '0', total: '0' }, builderModel: 'sonnet', reviewerModel: '',
+      acIds: [], scope: 'CLEAN', scopeHits: [], model: 'PASS', computed: 'PASS', reasons: [], mutRows: [], probeRows: [],
+      builderText: Buffer.from('b\n'), reviewerText: Buffer.from('r\n'),
+    }).toString('utf8');
+    expect(text).toContain('\nbaseline: test GREEN (related) | build GREEN | lint GREEN\n');
+    expect(readLastRound(text)?.baseline).toBe('test GREEN (related) | build GREEN | lint GREEN');
   });
   it('with: the e2e run after the lint', () => {
     expect(section({ test: 'GREEN', build: 'GREEN', lint: 'GREEN', e2e: 'RED' })).toContain('\nbaseline: test GREEN | build GREEN | lint GREEN | e2e RED\n');

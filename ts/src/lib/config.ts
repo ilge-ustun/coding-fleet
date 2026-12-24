@@ -45,6 +45,11 @@ export interface RepoConfig {
   /** E2E_TIMEOUT: the seconds an e2e run may take before its process group
    *  is killed; absent means the baseline's default. */
   e2eTimeoutSec?: number;
+  /** ROUND_TEST_CMD, when set and not empty: what the test step of a
+   *  ROUND's baseline runs in place of vitestCmd, as the file wrote it —
+   *  `{{BASE_SHA}}` still in it (launch.ts roundTestCommand fills it in).
+   *  A merge never reads it: every merge runs vitestCmd, the whole suite. */
+  roundTestCmd?: string;
   /** RUNNERS split on whitespace: the runners a selector may name. Always
    *  holds vitest (lib.sh refuses a list without it); `['vitest']` when the
    *  file does not say. */
@@ -120,6 +125,7 @@ export function loadRepo(fleetHome: string, name: string, o: LoadOptions = {}): 
   for (const r of runners) {
     if (r !== 'vitest' && r !== 'cargo') throw new ConfigError(`lib.sh handed back RUNNERS=${runners.join(' ')}`, false);
   }
+  const roundTestCmd = m.get('ROUND_TEST_CMD');
   const cargoCmd = m.get('CARGO_CMD');
   const cargoProbeDir = m.get('CARGO_PROBE_DIR');
   const withCargo = runners.includes('cargo');
@@ -142,6 +148,7 @@ export function loadRepo(fleetHome: string, name: string, o: LoadOptions = {}): 
     ...(startCmd !== undefined ? { startCmd } : {}),
     ...(e2eCmd !== undefined && e2eCmd !== '' ? { e2eCmd } : {}),
     ...(e2eTimeout !== undefined && e2eTimeout !== '' ? { e2eTimeoutSec: Number(e2eTimeout) } : {}),
+    ...(roundTestCmd !== undefined && roundTestCmd !== '' ? { roundTestCmd } : {}),
     runners: runners as Runner[],
     ...(withCargo && cargoCmd !== undefined && cargoCmd !== '' ? { cargoCmd } : {}),
     ...(withCargo && cargoProbeDir !== undefined && cargoProbeDir !== '' ? { cargoProbeDir } : {}),

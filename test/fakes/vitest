@@ -23,11 +23,20 @@
 #            it out, and --reporter json prints nothing about it (vitest
 #            3.2.7 and 5.1.0, probed 11 Dec)                          (L-49)
 #
-#   FAKE_VITEST=pass | fail | notests | crash | skips | unhandled
+#   none     no test selected: numTotalTests=0, no file, success=true, exit 0 —
+#            what vitest 3.2.7 and 5.1.0 write for `run --changed <sha>` when
+#            no test is related to the change, with or without
+#            --passWithNoTests (probed 24 Dec 2026)
+#
+#   FAKE_VITEST=pass | fail | notests | crash | skips | unhandled | none
 #   FAKE_VITEST=marker          fail iff src/marker.txt contains FLEET_MUTANT_MARKER
 #                               (Phase 1.4: the fake mutation patch appends that line there)
 #   FAKE_VITEST=marker-notests  pass unmutated; once the marker exists, report zero
 #                               tests (a mutation that breaks compilation — L-08)
+#   FAKE_VITEST_FULL=<mode>     the mode of a run with no selector: the whole
+#                               suite, as a merge runs it
+#   FAKE_VITEST_CHANGED=<mode>  the mode of a run whose arguments hold
+#                               --changed: a round's ROUND_TEST_CMD
 #
 set -euo pipefail
 : "${FAKE_VITEST:?FAKE_VITEST must be set}"
@@ -45,6 +54,8 @@ done
 printf 'vitest %s\n' "${sel[*]:-}" >> "$FAKE_TRACE_DIR/calls"
 
 mode="$FAKE_VITEST"
+if (( ${#sel[@]} == 0 )); then mode="${FAKE_VITEST_FULL:-$mode}"; fi
+case " ${sel[*]:-} " in *" --changed "*) mode="${FAKE_VITEST_CHANGED:-$mode}" ;; esac
 # A probe selector names its own expected outcome (probe-red / probe-green),
 # so a probe can fail while the suite around it passes — which is the whole
 # point of a probe.
@@ -76,6 +87,8 @@ case "$mode" in
     rc=1; json='{"numTotalTestSuites":1,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":2,"numPassedTests":2,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]}]}]}' ;;
   skips)
     rc=0; json='{"numTotalTestSuites":1,"numPassedTestSuites":1,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":4,"numPassedTests":2,"numFailedTests":0,"numPendingTests":1,"numTodoTests":1,"success":true,"testResults":[{"name":"fake.test.tsx","status":"passed","message":"","assertionResults":[{"fullName":"fake suite a","status":"passed","failureMessages":[]},{"fullName":"fake suite b","status":"passed","failureMessages":[]},{"fullName":"fake suite c","status":"skipped","failureMessages":[]},{"fullName":"fake suite d","status":"todo","failureMessages":[]}]}]}' ;;
+  none)
+    rc=0; json='{"numTotalTestSuites":0,"numPassedTestSuites":0,"numFailedTestSuites":0,"numPendingTestSuites":0,"numTotalTests":0,"numPassedTests":0,"numFailedTests":0,"numPendingTests":0,"numTodoTests":0,"success":true,"testResults":[]}' ;;
   *) echo "fleet/test/fakes/vitest: unknown FAKE_VITEST='$FAKE_VITEST'" >&2; exit 2 ;;
 esac
 

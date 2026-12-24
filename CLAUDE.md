@@ -27,7 +27,9 @@ timers run it — so it is changed in a worktree (the `fleet-develop` skill).
   file, relative to the target, rendered into the agent prompts), optional
   `MERGE_MODE` (`direct`, the default, or `pr` — which requires `PR_CMD`;
   the contract is in `README.md`), optional `START_CMD` (how `fleet
-  test-deploy` serves a built tree; `npm start` when absent).
+  test-deploy` serves a built tree; `npm start` when absent), optional
+  `ROUND_TEST_CMD` (the test step of a round's baseline, in place of
+  `VITEST_CMD`; a merge always runs `VITEST_CMD`).
   Missing file or missing key is a `die`. A variable already in the caller's
   environment wins over the file.
 - `<target>/.fleet/planned.md` — optional, committed there: what the human

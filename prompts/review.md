@@ -98,12 +98,12 @@ case of a claim already made is folded into that claim, while a criterion
 invented for it becomes another branch in the implementation, and another
 case nobody has stated.
 
-The harness ran its baseline — {{VITEST_CMD}}, {{BUILD_CMD}}, {{LINT_CMD}}{{E2E_STEP}} —
+The harness ran its baseline — {{BASELINE_TEST_CMD}}, {{BUILD_CMD}}, {{LINT_CMD}}{{E2E_STEP}} —
 on this head, in a clean tree like yours, before you started:
 
   {{BASELINE}}
 
-Its results decide. Do not run the whole suite, the build, the lint or the
+Its results decide.{{BASELINE_TEST_NOTE}} Do not run the whole suite, the build, the lint or the
 browser suite again to confirm them: that is minutes the round spends twice.
 Run what your judgment needs — the tests the story touches, the selectors of
 the mutations you write, your probes, any single test you doubt — and read

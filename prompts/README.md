@@ -9,14 +9,14 @@ text: nothing expands by accident and a prompt file cannot inject shell.
 
 | file | placeholders |
 |---|---|
-| `rules.md` | `{{STORY_ID}}` `{{REPO_RULES}}` `{{CHECK_MUTATION}}` `{{VITEST_CMD}}` `{{BUILD_CMD}}` `{{LINT_CMD}}` `{{E2E_STEP}}` `{{BASELINE_FIXES}}` `{{TDD_FIXES}}` `{{CARGO_SELECTOR}}` |
+| `rules.md` | `{{STORY_ID}}` `{{REPO_RULES}}` `{{CHECK_MUTATION}}` `{{BASELINE_TEST_CMD}}` `{{BASELINE_TEST_NOTE}}` `{{BUILD_CMD}}` `{{LINT_CMD}}` `{{E2E_STEP}}` `{{BASELINE_FIXES}}` `{{TDD_FIXES}}` `{{CARGO_SELECTOR}}` |
 | `build-round1.md` | `{{RULES}}` `{{STORY}}` |
 | `build-round2.md` | `{{STORY_ID}}` `{{RULES}}` `{{STORY}}` `{{REVIEW_TEXT}}` |
 | `answered.md` | `{{STORY_ID}}` |
 | `build-after-spec.md` | `{{RULES}}` `{{STORY}}` `{{REVIEW_TEXT}}` |
 | `baseline-fix.md` | `{{BASELINE_RED}}` `{{STORY_ID}}` |
 | `tdd-fix.md` | `{{TDD_RED}}` `{{STORY_ID}}` |
-| `review.md` | `{{STORY}}` `{{HEAD_SHA}}` `{{BASE_SHA}}` `{{ROUND}}` `{{VITEST_CMD}}` `{{BUILD_CMD}}` `{{LINT_CMD}}` `{{E2E_STEP}}` `{{BASELINE}}` `{{CARGO_SELECTOR}}` `{{CARGO_PROBE}}` |
+| `review.md` | `{{STORY}}` `{{HEAD_SHA}}` `{{BASE_SHA}}` `{{ROUND}}` `{{BASELINE_TEST_CMD}}` `{{BASELINE_TEST_NOTE}}` `{{BUILD_CMD}}` `{{LINT_CMD}}` `{{E2E_STEP}}` `{{BASELINE}}` `{{CARGO_SELECTOR}}` `{{CARGO_PROBE}}` |
 | `write-story.md` | `{{STORY_ID}}` `{{INTENT}}` `{{STORY_BASE}}` `{{CARGO_INSTRUMENT}}` |
 
 Render `rules.md` first — it contains `{{STORY_ID}}` and is then embedded as
@@ -29,6 +29,17 @@ tell the builder and the reviewer the `cargo:` selector form and the
 target's `CARGO_CMD`, the reviewer where a Rust probe lands, and the story
 writer that a Rust test can be an instrument. The empty-value guard does not
 apply to them.
+
+`{{BASELINE_TEST_CMD}}` is the command the test step of the round's
+baseline runs: the target's `VITEST_CMD`, or its `ROUND_TEST_CMD` with the
+story's base commit in it. It is guarded. `{{BASELINE_TEST_NOTE}}` is empty
+for `VITEST_CMD`, so a target without the key gets the prompts it had, byte
+for byte (case 202). For `ROUND_TEST_CMD` it is one sentence, led by a
+space: that command runs only the tests related to the story's changes, and
+the whole suite, named, runs once at the merge (`roundTestNote` in
+`ts/src/launch.ts`). So neither agent is told the whole suite ran when it
+did not. The empty-value guard does not apply to it. No prompt uses
+`{{VITEST_CMD}}` now; `renderPrompt` still substitutes it.
 
 `answered.md` opens the first build prompt of a launch that found the
 builder's `.blocked/<id>.md` still in its worktree — a question an earlier

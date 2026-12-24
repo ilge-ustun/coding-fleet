@@ -26,6 +26,15 @@
 // reporter prints nothing about it. `npx vitest run` fails there, so the
 // baseline does too (L-49).
 //
+// A round may run a command of its own in the test step (ROUND_TEST_CMD,
+// `related` here): the tests related to the story's changes. For that
+// command alone, a report that counts no test and no failure with an exit
+// status of 0 is GREEN: no test is related to the change, which vitest
+// 3.2.7 and 5.1.0 report exactly so for `run --changed <sha>` (probed 24
+// Dec 2026). Zero tests from a file that did not transform is still RED: it
+// counts a failed suite, says success=false and exits 1. The whole suite's
+// rule above is unchanged, and the merge's baseline never runs that command.
+//
 // The rule is NOT the classifier's in vitest-json.ts, which falls through
 // to GREEN — the two differ on purpose, and case 106 stubs that file, so
 // nothing here may import it.
@@ -34,7 +43,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSyn
 import { join } from 'node:path';
 import { runBashTo } from './proc.ts';
 import { procsInWorktree } from './procs.ts';
-import type { Baseline, Colour } from './types.ts';
+import { RELATED_MARK, type Baseline, type Colour } from './types.ts';
 
 /** The report as an object, or undefined: no file, not JSON, or not an
  *  object (`.numTotalTests` errors on an array). */
@@ -70,6 +79,20 @@ export function baselineColour(text: string | undefined): Colour {
   const ran = ranCount(o);
   return ran !== undefined && ran >= total ? 'GREEN' : 'RED';
 }
+
+/** A round's own test command that selected nothing: the report is an
+ *  object that counts zero tests, zero failed tests and no failed suite, and
+ *  does not say success=false. The caller adds the exit status of 0. */
+export function selectedNone(text: string | undefined): boolean {
+  const o = report(text);
+  if (o === undefined) return false;
+  const suites = o['numFailedTestSuites'];
+  return o['numTotalTests'] === 0 && o['numFailedTests'] === 0 && (suites === undefined || suites === null || suites === 0) && o['success'] !== false;
+}
+
+/** The `[fleet]` line test.log ends with when the round's own test command
+ *  selected no test: GREEN, and the reader should know why. */
+const NONE_NOTE = '[fleet] the round\'s test command selected no test and exited 0: no test is related to the story\'s changes. That is GREEN for the round; the whole suite (VITEST_CMD) runs when the story is merged.';
 
 /** The `[fleet]` line test.log ends with when the report counts tests that
  *  did not run: no line of vitest's says so, and the summary shows only
@@ -243,6 +266,10 @@ export interface BaselineInput {
   e2eCmd?: string;
   /** Seconds before the e2e run's process group is killed; default 900. */
   e2eTimeoutSec?: number;
+  /** vitestCmd is the round's own test command (ROUND_TEST_CMD), not the
+   *  whole suite: selecting no test is GREEN, and the result carries
+   *  `related`. */
+  related?: boolean;
   /** Told as each step starts (no colour) and ends (its colour): the
    *  event log's baseline steps. */
   onStep?: OnStep;
@@ -270,11 +297,17 @@ function statusNote(status: number): string {
  *  one cannot stand in for a run that wrote nothing. Its colour — the
  *  report's (baselineColour) and an exit status of 0 — and the JSON text,
  *  or undefined when the runner wrote none. The log ends with unrunNote's
- *  line, or with statusNote's when the status is the only reason for RED. */
-function runVitestJson(wt: string, vitestCmd: string, rawJson: string, logFile: string): { colour: Colour; text: string | undefined } {
+ *  line, or with statusNote's when the status is the only reason for RED.
+ *  `related`: the command is a round's own, and one that selected no test
+ *  and exited 0 is GREEN, the log ending with NONE_NOTE. */
+function runVitestJson(wt: string, vitestCmd: string, rawJson: string, logFile: string, related = false): { colour: Colour; text: string | undefined } {
   rmSync(rawJson, { force: true });
   const status = runBashTo(`${vitestCmd} --reporter json --outputFile '${rawJson}'`, { cwd: wt, logFile });
   const text = existsSync(rawJson) ? readFileSync(rawJson, 'utf8') : undefined;
+  if (related && status === 0 && selectedNone(text)) {
+    appendFileSync(logFile, `\n${NONE_NOTE}\n`);
+    return { colour: 'GREEN', text };
+  }
   const fromReport = baselineColour(text);
   const note = unrunNote(text) ?? (fromReport === 'GREEN' && status !== 0 ? statusNote(status) : undefined);
   if (note !== undefined) appendFileSync(logFile, `\n${note}\n`);
@@ -286,15 +319,16 @@ export function runBaseline(i: BaselineInput): Baseline {
   mkdirSync(ev, { recursive: true });
   writeFileSync(join(ev, 'commands.json'), `${JSON.stringify(baselineCommands(i), null, 2)}\n`);
   const test = stepped('test', i.onStep, () => {
-    const r = runVitestJson(i.wt, i.vitestCmd, i.rawJson, join(ev, 'test.log'));
+    const r = runVitestJson(i.wt, i.vitestCmd, i.rawJson, join(ev, 'test.log'), i.related === true);
     writeFileSync(join(ev, 'test.summary.json'), summary(r.text));
     return r.colour;
   });
   const build = stepped('build', i.onStep, () => tailed(i.buildCmd, i.wt, join(ev, 'build.log')));
   const lint = stepped('lint', i.onStep, () => tailed(i.lintCmd, i.wt, join(ev, 'lint.log')));
+  const related = i.related === true ? { related: true as const } : {};
   const e2eCmd = i.e2eCmd;
-  if (!e2eCmd) return { test, build, lint };
-  return { test, build, lint, e2e: stepped('e2e', i.onStep, () => runE2e(e2eCmd, i.wt, join(ev, 'e2e.log'), i.e2eTimeoutSec ?? E2E_TIMEOUT_DEFAULT, true)) };
+  if (!e2eCmd) return { test, build, lint, ...related };
+  return { test, build, lint, e2e: stepped('e2e', i.onStep, () => runE2e(e2eCmd, i.wt, join(ev, 'e2e.log'), i.e2eTimeoutSec ?? E2E_TIMEOUT_DEFAULT, true)), ...related };
 }
 
 /** The post-merge baseline in the merge worktree. The same rule for the
@@ -327,9 +361,10 @@ export function runMergeBaseline(i: MergeBaselineInput): Baseline {
 }
 
 /** `test G | build G | lint G`, then ` | e2e G` when the repo ran one — the
- *  launcher's and the merge's log line. */
+ *  launcher's and the merge's log line. `test G (related)` when the test
+ *  step ran the round's own command. */
 export function baselineLine(b: Baseline): string {
-  return `test ${b.test} | build ${b.build} | lint ${b.lint}${b.e2e === undefined ? '' : ` | e2e ${b.e2e}`}`;
+  return `test ${b.test}${b.related === true ? RELATED_MARK : ''} | build ${b.build} | lint ${b.lint}${b.e2e === undefined ? '' : ` | e2e ${b.e2e}`}`;
 }
 
 /** Every run that ran is GREEN. */
@@ -338,9 +373,12 @@ export function baselineGreen(b: Baseline): boolean {
 }
 
 /** The suite's count from test.summary.json, and what failed, ten names at
- *  most; a sentence saying there is none when the summary has no count. */
-function suiteCount(summaryText: string | undefined): string {
-  let count = 'the suite reported no count — see test.log';
+ *  most; a sentence saying there is none when the summary has no count.
+ *  `related`: the count is the round's own test command's, and is not
+ *  called the suite's. */
+function suiteCount(summaryText: string | undefined, related = false): string {
+  const who = related ? 'the round\'s test command' : 'the suite';
+  let count = `${who} reported no count — see test.log`;
   try {
     const o = summaryText === undefined ? undefined : (JSON.parse(summaryText) as Record<string, unknown>);
     const total = o?.['numTotalTests'];
@@ -348,7 +386,7 @@ function suiteCount(summaryText: string | undefined): string {
     if (typeof total === 'number' && failed !== undefined) {
       const named = failed.slice(0, 10).join('; ');
       const more = failed.length > 10 ? `; and ${failed.length - 10} more` : '';
-      count = `the suite ran ${total} tests, ${failed.length} failed${failed.length > 0 ? `: ${named}${more}` : ''}`;
+      count = `${who} ran ${total} tests, ${failed.length} failed${failed.length > 0 ? `: ${named}${more}` : ''}`;
     }
   } catch {
     // an unreadable summary is the default sentence
@@ -362,7 +400,7 @@ function suiteCount(summaryText: string | undefined): string {
  *  judges with it instead of spending its minutes running it again (L-39).
  *  Its results decide either way. */
 export function baselineForReviewer(b: Baseline, summaryText: string | undefined, logsDir: string): string {
-  return `${baselineLine(b)} — ${suiteCount(summaryText)}. Logs: ${logsDir.replace(/\/+$/, '')}/`;
+  return `${baselineLine(b)} — ${suiteCount(summaryText, b.related === true)}. Logs: ${logsDir.replace(/\/+$/, '')}/`;
 }
 
 /** The runs that are RED, in the order they ran: the fix loop's log line. */
@@ -396,7 +434,7 @@ export function baselineForBuilder(b: Baseline, o: { summaryText: string | undef
   const dir = o.logsDir.replace(/\/+$/, '');
   const n = o.tailLines ?? FIX_TAIL_LINES;
   const run: Record<string, string> = {
-    test: `${o.commands.test} --reporter json — ${suiteCount(o.summaryText)}`,
+    test: `${o.commands.test} --reporter json — ${suiteCount(o.summaryText, b.related === true)}`,
     build: o.commands.build,
     lint: o.commands.lint,
     e2e: `${o.commands.e2e ?? ''} (bounded at ${o.commands.e2eTimeoutSec ?? E2E_TIMEOUT_DEFAULT} s)`,

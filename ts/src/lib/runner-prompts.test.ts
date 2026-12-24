@@ -35,7 +35,7 @@ describe('the prompts with a vitest-only target are the prompts without the plac
   it.each(['rules.md', 'review.md', 'write-story.md'])('%s', (file) => {
     const vars = {
       STORY_ID: '900', RULES: 'r', REVIEW_TEXT: 'v', STORY_TEXT: 's', INTENT: 'i', STORY_BASE: 'b', HEAD_SHA: 'h', BASE_SHA: 'b', ROUND: '1',
-      VITEST_CMD: 'vt', BUILD_CMD: 'bd', LINT_CMD: 'ln', CHECK_MUTATION: 'cm', BASELINE_FIXES: '1', BASELINE: 'bl', TDD_FIXES: '1',
+      VITEST_CMD: 'vt', BASELINE_TEST_CMD: 'vt', BUILD_CMD: 'bd', LINT_CMD: 'ln', CHECK_MUTATION: 'cm', BASELINE_FIXES: '1', BASELINE: 'bl', TDD_FIXES: '1',
       ...runnerVars(file, {}),
     };
     const rendered = renderPrompt(PROMPTS, file, vars).text;

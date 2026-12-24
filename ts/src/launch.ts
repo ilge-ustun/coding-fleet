@@ -29,6 +29,10 @@
 // there at once: another build cannot meet a standard only the reviewer
 // holds. A stopped story does NOT stop the queue.
 //
+// THE TEST STEP of a round's baseline is VITEST_CMD, or the target's
+// ROUND_TEST_CMD when it sets one: the tests related to the story's changes
+// (roundTestCommand). A merge always runs VITEST_CMD (merge.ts).
+//
 // BASELINE FIXES: within a round, a RED baseline goes back to the builder
 // that wrote the code, in its own session, before the reviewer runs —
 // BASELINE_FIXES times at most (default 2; 0 never) — and the baseline is
@@ -170,6 +174,28 @@ export const head20 = (text: string): string => `${text.split('\n').slice(0, 20)
 
 /** An unquoted `$FLEET_NOTIFY_CMD "$1"`: the command word-split. */
 export const splitCommand = (cmd: string): string[] => cmd.split(/[ \t\n]+/).filter((w) => w !== '');
+
+/** The command a round's test step runs when the target sets ROUND_TEST_CMD:
+ *  the key's text with every `{{BASE_SHA}}` replaced by the story's base
+ *  commit, the sha the review records as `base:`. Undefined when the key is
+ *  absent or empty: the round runs VITEST_CMD, as every merge does whatever
+ *  this returns. The text becomes a bash line, so the base must be a full
+ *  hex commit id (sha1 or sha256) and nothing else; lib.sh has refused any
+ *  other placeholder. Substitution is literal, split and join (L-28). */
+export function roundTestCommand(template: string | undefined, baseSha: string): string | undefined {
+  if (template === undefined || template === '') return undefined;
+  if (!template.includes('{{BASE_SHA}}')) return template;
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(baseSha)) {
+    throw new Die(`ROUND_TEST_CMD names {{BASE_SHA}}, but the story's base ${JSON.stringify(baseSha)} is not a commit id — nothing is run with it`);
+  }
+  return template.split('{{BASE_SHA}}').join(baseSha);
+}
+
+/** rules.md's and review.md's {{BASELINE_TEST_NOTE}} when the round's test
+ *  step is ROUND_TEST_CMD: one sentence, so neither agent takes the round's
+ *  baseline for the whole suite. Empty when the step is VITEST_CMD. */
+export const roundTestNote = (vitestCmd: string): string =>
+  ` That test command runs only the tests related to the story's changes; the whole suite (${vitestCmd}) runs once, when the story is merged, and a test that fails there stops the merge.`;
 
 /** How much of a pair's log a resumed builder is shown (tdd-fix.md). */
 export const TDD_TAIL_LINES = 60;
@@ -530,6 +556,24 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
     const baseSha = mergeBase(builderWt, 'HEAD', `origin/${storyBase}`);
     log(`base ${baseSha.slice(0, 8)}`);
 
+    // The test step of this launch's baselines: VITEST_CMD, or the target's
+    // ROUND_TEST_CMD — the tests related to the story's changes — with the
+    // base in it. Only that step: the selectors of the tdd pairs, the
+    // mutations and the probes go to VITEST_CMD, and so does every merge
+    // (merge.ts never reads the key), so nothing lands that the whole suite
+    // has not run on. A key that is VITEST_CMD word for word is no subset.
+    let roundTest: string | undefined;
+    try {
+      roundTest = roundTestCommand(cfg.roundTestCmd, baseSha);
+    } catch (e) {
+      // Not left in_progress: the next drain would claim it and die again.
+      setStatus(storyId, 'needs_human');
+      throw e;
+    }
+    const related = roundTest !== undefined && roundTest !== cfg.vitestCmd;
+    const testCmd = roundTest ?? cfg.vitestCmd;
+    if (related) log(`round test step: ${testCmd} (ROUND_TEST_CMD; the whole suite, ${cfg.vitestCmd}, runs at the merge)`);
+
     // The story reaches both agents in their prompt, not as a file in the
     // worktree (L-19). A target may add rules of its own (REPO_RULES), read
     // from the checkout, not the worktree: the rules are the target's.
@@ -553,6 +597,7 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
         STORY_ID: storyId, RULES: state.rules, REVIEW_TEXT: reviewText, STORY_TEXT: storyText, STORY_BASE: storyBase,
         HEAD_SHA: state.headSha, BASE_SHA: baseSha, ROUND: state.round, REPO_RULES_TEXT: repoRulesText,
         VITEST_CMD: cfg.vitestCmd, BUILD_CMD: cfg.buildCmd, LINT_CMD: cfg.lintCmd, CHECK_MUTATION: checkMutation,
+        BASELINE_TEST_CMD: testCmd, BASELINE_TEST_NOTE: related ? roundTestNote(cfg.vitestCmd) : '',
         E2E_STEP: cfg.e2eCmd !== undefined ? `, then ${cfg.e2eCmd}` : '',
         BASELINE: state.baseline, BASELINE_FIXES: String(knobs.baselineFixes), BASELINE_RED: state.baselineRed,
         TDD_FIXES: String(knobs.tddFixes), TDD_RED: state.tddRed,
@@ -787,7 +832,8 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
         ev.start(k, 'baseline', { name: 'all', head, evidence: `.review/${storyId}/round-${round}/baseline` });
         const b = runBaseline({
           wt: reviewerWt, evidenceDir, rawJson: `${root}/.runs/${storyId}-round${round}-baseline.json`, installCmd: cfg.installCmd,
-          vitestCmd: cfg.vitestCmd, buildCmd: cfg.buildCmd, lintCmd: cfg.lintCmd,
+          vitestCmd: testCmd, buildCmd: cfg.buildCmd, lintCmd: cfg.lintCmd,
+          ...(related ? { related: true } : {}),
           ...(cfg.e2eCmd !== undefined ? { e2eCmd: cfg.e2eCmd } : {}),
           ...(cfg.e2eTimeoutSec !== undefined ? { e2eTimeoutSec: cfg.e2eTimeoutSec } : {}),
           onStep: (step, colour) => {
@@ -844,7 +890,7 @@ export async function launch(cfg: RepoConfig, o: LaunchOptions): Promise<number>
           log(`baseline RED (${steps}) — back to the builder, fix ${fixes} of ${knobs.baselineFixes}`);
           const redSummary = `${red}/test.summary.json`;
           state.baselineRed = `This is fix ${fixes} of ${knobs.baselineFixes}.\n\n${baselineForBuilder(baseline, {
-            summaryText: isFile(redSummary) ? readFileSync(redSummary, 'utf8') : undefined, logsDir: red, commands: baselineCommands(cfg),
+            summaryText: isFile(redSummary) ? readFileSync(redSummary, 'utf8') : undefined, logsDir: red, commands: baselineCommands({ ...cfg, vitestCmd: testCmd }),
           })}`;
           const before = headSha;
           const c = await builderCall({

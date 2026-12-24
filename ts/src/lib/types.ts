@@ -52,7 +52,17 @@ export interface Baseline {
   build: Colour;
   lint: Colour;
   e2e?: Colour;
+  /** Set when the test step ran the round's own command (ROUND_TEST_CMD):
+   *  the tests related to the story's changes, not the whole suite. The
+   *  colour decides as it always does; the mark is what the Machine block,
+   *  the prompts and fleet merge read, so that such a round never stands for
+   *  the whole suite. A merge's baseline never carries it. */
+  related?: true;
 }
+
+/** What follows the test colour of a `related` baseline, in the Machine
+ *  block's `baseline:` line and wherever the line is said. */
+export const RELATED_MARK = ' (related)';
 
 /** One mutation row: "ACn CLASS slug". cls is a string, not a
  *  MutationClass: a row parsed from text (parseMutRows) can carry any word,

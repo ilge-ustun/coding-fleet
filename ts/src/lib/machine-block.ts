@@ -5,13 +5,13 @@
 //   ## Round N — VERDICT            the computed verdict, after any veto
 //   head / commits this round / reviewed
 //   ### Machine
-//   baseline: … timing: … builder: … reviewer: … [tdd: …] acs: … scope: … model: … computed: …
+//   baseline: … (`test GREEN (related)` when the round ran ROUND_TEST_CMD) timing: … builder: … reviewer: … [tdd: …] acs: … scope: … model: … computed: …
 //   mutations: / probes: tables     each only when it has rows
 //   ### Builder said / ### Reviewer the two texts, verbatim
 //
 // The renderer takes structured values. In acs and the scope hits, every
 // id and every hit is followed by one space.
-import type { Baseline, MutRow, ProbeRow, RoundOutcome } from './types.ts';
+import { RELATED_MARK, type Baseline, type MutRow, type ProbeRow, type RoundOutcome } from './types.ts';
 
 export const MACHINE_HEADING = '### Machine';
 export const BUILDER_HEADING = '### Builder said';
@@ -145,7 +145,7 @@ export function renderRoundSection(s: RoundSection): Buffer {
     `commits this round: ${s.roundCommits}\n` +
     `reviewed: ${s.reviewedAt}\n\n` +
     `${MACHINE_HEADING}\n\n` +
-    `${label('baseline')}test ${b.test} | build ${b.build} | lint ${b.lint}${b.e2e === undefined ? '' : ` | e2e ${b.e2e}`}\n` +
+    `${label('baseline')}test ${b.test}${b.related === true ? RELATED_MARK : ''} | build ${b.build} | lint ${b.lint}${b.e2e === undefined ? '' : ` | e2e ${b.e2e}`}\n` +
     `${label('timing')}builder ${t.build}s | baseline ${t.base}s | reviewer ${t.review}s | mutations ${t.mut}s | total ${t.total}s\n` +
     `${label('builder')}${s.builderModel}${resolved(s.builderModel, s.builderModelUsed)}\n` +
     `${label('reviewer')}${s.reviewerCli === 'claude' ? `claude ${s.reviewerModel} (fallback)` : `codex${s.reviewerModel === '' ? '' : ` ${s.reviewerModel}`}`}${resolved(s.reviewerModel, s.reviewerModelUsed)}\n` +

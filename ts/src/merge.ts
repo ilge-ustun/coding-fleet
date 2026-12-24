@@ -9,7 +9,9 @@
 // Written as a list of refusals and then the part that earns the autonomy:
 // the merge happens in a throwaway worktree at origin's tip and the suite,
 // the build and the lint run against the MERGED result; nothing is pushed
-// until that is green. When the queue merges a story into an epic that has
+// until that is green. The suite here is always VITEST_CMD, the whole of it:
+// a target's ROUND_TEST_CMD is the launcher's, for a round, and this file
+// never reads it. When the queue merges a story into an epic that has
 // not moved, the merged tree is the tree its last round checked GREEN with
 // the same commands, and that check stands for this one (L-39). In pr mode the branch is pushed and PR_CMD opens the
 // request; nothing is merged here.
@@ -143,7 +145,9 @@ export type Reuse = { reuse: true; round: string; head: string } | { reuse: fals
  *  post-merge baseline earns the autonomy by checking what two stories that
  *  each passed alone do together; when the base has not moved, the merge
  *  holds exactly the tree the round checked, and the same commands on the
- *  same tree have nothing new to say. Every other answer runs it: a RED or
+ *  same tree have nothing new to say. Every other answer runs it: a round
+ *  whose test step was ROUND_TEST_CMD (its line says `(related)`, and the
+ *  test command it recorded is not VITEST_CMD — either alone refuses), a RED or
  *  missing colour, an e2e run the round did not make, a round from before
  *  commands were recorded, a changed command or bound, a head this
  *  repository lacks, a different tree. Seed files are not compared: they are
@@ -152,6 +156,9 @@ export function reviewedBaseline(i: ReuseInput): Reuse {
   const no = (why: string): Reuse => ({ reuse: false, why });
   if (i.last === undefined) return no('the review names no round with a head and a baseline');
   const { round, head, baseline } = i.last;
+  // A round whose test step was ROUND_TEST_CMD checked the tests related to
+  // its changes. It never stands for the whole suite, same tree or not.
+  if (/^test \S+ \(related\)/.test(baseline)) return no(`round ${round}'s test step ran ROUND_TEST_CMD, the tests related to its changes, not the whole suite`);
   const want = `test GREEN | build GREEN | lint GREEN${i.now.e2e === null ? '' : ' | e2e GREEN'}`;
   if (baseline !== want) return no(`round ${round}'s baseline was ${baseline}`);
   if (i.recorded === undefined) return no(`round ${round} recorded no commands`);
